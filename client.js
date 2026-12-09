@@ -1,0 +1,346 @@
+window.__ModuleLoader__.load({
+  id: '@local/opencode-go-limits-dsh',
+  factory(require) {
+    const React = require('react');
+    const h = React.createElement;
+    const { useEffect, useState, useCallback } = React;
+
+    const ROUTE_PATH = '/plugins/opencode-go-limits/usage';
+    const CONFIG_NAMESPACE = '@local/opencode-go-limits-dsh#opencode-go-limits';
+    const TAB_ID = '@local/opencode-go-limits-dsh/panel';
+    const TAB_KIND = 'opencode-go-limits';
+    const NS = 'opencode-go-limits';
+    const STYLE_ID = '@local/opencode-go-limits-dsh/styles';
+    const DEFAULT_REFRESH_MS = 5 * 60 * 1000;
+    const RETRY_MS = 15000;
+
+    const SHORT = { rolling: '5h', weekly: '7d', monthly: '30d' };
+    const METER_KEYS = ['rolling', 'weekly', 'monthly'];
+
+    const DICTIONARIES = {
+      en: {
+        title: 'OpenCode Go limits',
+        rolling: '5 hours',
+        weekly: 'Weekly',
+        monthly: 'Monthly',
+        resets: 'resets',
+        resetting: 'resetting',
+        limitReached: 'limit reached',
+        updated: 'updated',
+        refresh: 'Refresh',
+        endpoint: 'Endpoint',
+        credential: 'Credential',
+        every: 'refresh every',
+        unavailable: 'Go limits unavailable',
+        loading: 'Loading…',
+        openHint: 'Click for details',
+        panelHint: 'Click to open the panel →',
+        guideHint: 'Usage for the OpenCode Go plan',
+      },
+      ru: {
+        title: 'Лимиты OpenCode Go',
+        rolling: '5 часов',
+        weekly: 'Неделя',
+        monthly: 'Месяц',
+        resets: 'сброс',
+        resetting: 'сбрасывается',
+        limitReached: 'лимит исчерпан',
+        updated: 'обновлено',
+        refresh: 'Обновить',
+        endpoint: 'Эндпоинт',
+        credential: 'Креденшел',
+        every: 'обновление каждые',
+        unavailable: 'Лимиты Go недоступны',
+        loading: 'Загрузка…',
+        openHint: 'Нажмите, чтобы посмотреть детали',
+        panelHint: 'Нажмите, чтобы открыть панель →',
+        guideHint: 'Расход лимитов подписки OpenCode Go',
+      },
+    };
+
+    /* Mirrors the composer stat pills' own stylesheet: same theme tokens and
+       metrics, so the plugin reads as part of the composer row. */
+    const STYLES = `
+.ogl_anchor{position:relative;min-width:0;display:inline-flex;font-size:calc(var(--dsh-content-font-size-secondary,13px) - 1px);line-height:calc(20px + var(--dsh-content-font-delta-secondary,0px))}
+.ogl_pill{box-sizing:border-box;display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:1px 8px;border:none;border-radius:var(--dsw-radius-sm);background:0 0;color:var(--dsw-alias-label-tertiary);font:inherit;font-variant-numeric:tabular-nums;line-height:inherit;white-space:nowrap;cursor:pointer}
+.ogl_pill:hover,.ogl_pill[aria-expanded=true]{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-secondary)}
+.ogl_pill svg{flex:none;width:14px;height:14px}
+.ogl_pill-critical{color:#d64545}
+.ogl_label{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.ogl_sep{color:var(--dsw-alias-separator-primary);margin:0 6px}
+.ogl_card{position:absolute;bottom:calc(100% + 8px);left:0;z-index:60;min-width:232px;padding:10px 12px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-lg);background:var(--dsw-alias-bg-layer-1);box-shadow:0 10px 28px rgba(0,0,0,.18);color:var(--dsw-alias-label-primary);font-size:12px;line-height:18px;font-variant-numeric:tabular-nums;pointer-events:none}
+.ogl_card-title{display:flex;align-items:center;gap:6px;margin-bottom:6px;font-weight:600;font-size:12px}
+.ogl_card-title svg{width:14px;height:14px;flex:none;opacity:.8}
+.ogl_row{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:6px 0;border-top:1px solid var(--dsw-alias-separator-primary)}
+.ogl_row:first-of-type{border-top:none}
+.ogl_row-label{color:var(--dsw-alias-label-secondary)}
+.ogl_row-value{text-align:right;font-weight:600}
+.ogl_row-bar,.ogl_row-meta{grid-column:1 / -1}
+.ogl_row-meta{color:var(--dsw-alias-label-tertiary);font-size:11px}
+.ogl_bar{height:4px;border-radius:2px;overflow:hidden;background:var(--dsw-alias-border-l2)}
+.ogl_bar-fill{height:100%;border-radius:2px;background:currentColor;opacity:.75}
+.ogl_bar-fill-warn{background:#e0a526;opacity:1}
+.ogl_bar-fill-critical{background:#d64545;opacity:1}
+.ogl_card-open{pointer-events:auto;cursor:pointer}
+.ogl_card-open:hover{border-color:var(--dsw-alias-border-l3)}
+.ogl_hint{margin-top:6px;color:var(--dsw-alias-label-caption);font-size:11px}
+.ogl_panel{padding:14px 16px;color:var(--dsw-alias-label-primary);font-size:12px;line-height:18px;font-variant-numeric:tabular-nums;overflow-y:auto}
+.ogl_panel-head{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-weight:600;font-size:13px}
+.ogl_panel-head svg{width:16px;height:16px;flex:none;opacity:.8}
+.ogl_panel-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:14px}
+.ogl_panel-meta{margin-top:12px;color:var(--dsw-alias-label-caption);font-size:11px;line-height:16px}
+.ogl_button{padding:3px 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-sm);background:0 0;color:inherit;font:inherit;font-size:11px;cursor:pointer}
+.ogl_button:hover{background:var(--dsw-alias-interactive-bg-hover)}
+.ogl_muted{color:var(--dsw-alias-label-tertiary)}
+.ogl_error{color:#d64545}
+`;
+
+    function ensureStyles() {
+      if (typeof document === 'undefined') return;
+      if (document.querySelector(`style[data-plugin-css="${STYLE_ID}"]`) !== null) return;
+      const tag = document.createElement('style');
+      tag.dataset.plugin = '@local/opencode-go-limits-dsh';
+      tag.dataset.pluginCss = STYLE_ID;
+      tag.textContent = STYLES;
+      document.head.appendChild(tag);
+    }
+
+    function useRowConfig(ctx) {
+      const [value, setValue] = useState({});
+      useEffect(() => {
+        let form;
+        try { form = ctx.configForms && ctx.configForms.get(CONFIG_NAMESPACE); } catch (e) { form = undefined; }
+        if (!form) return undefined;
+        const read = () => {
+          try { setValue((form.getSnapshot() && form.getSnapshot().value) || {}); } catch (e) { /* keep last */ }
+        };
+        read();
+        if (typeof form.subscribe !== 'function') return undefined;
+        try { return form.subscribe(read); } catch (e) { return undefined; }
+      }, [ctx]);
+      return value;
+    }
+
+    function useUsage(refreshMs) {
+      const [usage, setUsage] = useState(null);
+      const [error, setError] = useState(null);
+      const [updatedAt, setUpdatedAt] = useState(null);
+      const [nonce, setNonce] = useState(0);
+
+      useEffect(() => {
+        let cancelled = false;
+        let retry;
+        const load = async () => {
+          try {
+            const res = await fetch(ROUTE_PATH, { headers: { accept: 'application/json' } });
+            const json = await res.json().catch(() => null);
+            if (!res.ok) throw new Error((json && json.error) || `HTTP ${res.status}`);
+            if (!cancelled) {
+              setUsage((json && json.usage) || null);
+              setError(null);
+              setUpdatedAt(new Date());
+            }
+          } catch (e) {
+            if (cancelled) return;
+            setError(String((e && e.message) || e));
+            // The route disappears while the bundle is reinstalled: retry soon
+            // instead of leaving the widget broken until the next interval.
+            retry = setTimeout(load, RETRY_MS);
+          }
+        };
+        load();
+        const timer = setInterval(load, refreshMs);
+        return () => { cancelled = true; clearInterval(timer); clearTimeout(retry); };
+      }, [refreshMs, nonce]);
+
+      const refresh = useCallback(() => setNonce(n => n + 1), []);
+      return { usage, error, updatedAt, refresh };
+    }
+
+    const percent = (meter) => Math.max(0, Math.min(100, Number(meter.percent) || 0));
+    const critical = (meter) => meter.status === 'rate-limited' || percent(meter) >= 90;
+    const warn = (meter) => !critical(meter) && percent(meter) >= 70;
+    const fillClass = (meter) => critical(meter) ? 'ogl_bar-fill ogl_bar-fill-critical' : warn(meter) ? 'ogl_bar-fill ogl_bar-fill-warn' : 'ogl_bar-fill';
+
+    function resetText(iso, t) {
+      if (!iso) return '';
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return '';
+      const diff = d.getTime() - Date.now();
+      if (diff <= 0) return t('resetting');
+      const mins = Math.round(diff / 60000);
+      const hours = Math.round(mins / 60);
+      if (mins < 60) return `${t('resets')} ${mins}m`;
+      if (hours < 48) return `${t('resets')} ${hours}h`;
+      return `${t('resets')} ${Math.round(hours / 24)}d`;
+    }
+
+    /** Compact original terminal-prompt mark; not the OpenCode trademark. */
+    function Mark() {
+      return h('svg', { viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true },
+        h('path', {
+          d: 'M4.5 5.25 7.25 8 4.5 10.75',
+          stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round', strokeLinejoin: 'round',
+        }),
+        h('path', { d: 'M8.75 10.75h3', stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round' }),
+      );
+    }
+
+    function MeterRow({ meterKey, meter, t }) {
+      return h('div', { className: 'ogl_row' },
+        h('span', { className: 'ogl_row-label' }, t(meterKey)),
+        h('span', { className: 'ogl_row-value' }, `${percent(meter)}%`),
+        h('div', { className: 'ogl_row-bar' }, h('div', { className: 'ogl_bar' },
+          h('div', { className: fillClass(meter), style: { width: `${percent(meter)}%` } }))),
+        h('div', { className: 'ogl_row-meta' },
+          [meter.status === 'rate-limited' ? t('limitReached') : null, resetText(meter.resetsAt, t)]
+            .filter(Boolean).join(' · ')),
+      );
+    }
+
+    function Card({ usage, t, onOpenPanel }) {
+      return h('div', {
+        className: 'ogl_card ogl_card-open',
+        role: 'dialog',
+        'aria-label': t('title'),
+        onClick: onOpenPanel,
+      },
+        h('div', { className: 'ogl_card-title' }, h(Mark), t('title')),
+        ...METER_KEYS.filter(k => usage[k]).map(k => h(MeterRow, { key: k, meterKey: k, meter: usage[k], t })),
+        h('div', { className: 'ogl_hint' }, t('panelHint')),
+      );
+    }
+
+    function Widget({ ctx, t }) {
+      const config = useRowConfig(ctx);
+      const refreshMs = ((config && config.refreshSeconds) || 0) * 1000 || DEFAULT_REFRESH_MS;
+      const { usage, error } = useUsage(refreshMs);
+      const [open, setOpen] = useState(false);
+      const rootRef = React.useRef(null);
+
+      const openPanel = useCallback(() => {
+        setOpen(false);
+        try { ctx.sidebarRight.openTab(TAB_KIND); } catch (e) { /* no session context */ }
+      }, [ctx]);
+
+      useEffect(() => {
+        if (!open) return undefined;
+        const onPointerDown = (event) => {
+          if (rootRef.current !== null && !rootRef.current.contains(event.target)) setOpen(false);
+        };
+        const onKeyDown = (event) => { if (event.key === 'Escape') setOpen(false); };
+        document.addEventListener('pointerdown', onPointerDown);
+        document.addEventListener('keydown', onKeyDown);
+        return () => {
+          document.removeEventListener('pointerdown', onPointerDown);
+          document.removeEventListener('keydown', onKeyDown);
+        };
+      }, [open, rootRef]);
+
+      let label;
+      if (error !== null) label = t('unavailable');
+      else if (usage === null) label = '···';
+      else {
+        label = [];
+        METER_KEYS.filter(k => usage[k]).forEach((k, i) => {
+          if (i > 0) label.push(h('span', { key: `${k}-sep`, className: 'ogl_sep' }, '·'));
+          label.push(h('span', { key: k }, `${SHORT[k]} ${percent(usage[k])}%`));
+        });
+      }
+
+      return h('span', {
+        ref: rootRef,
+        className: 'ogl_anchor',
+      },
+        h('button', {
+          type: 'button',
+          className: `ogl_pill${error !== null ? ' ogl_pill-critical' : ''}`,
+          'aria-expanded': open,
+          'aria-haspopup': 'dialog',
+          'aria-label': error !== null ? `${t('unavailable')}: ${error}` : t('title'),
+          title: error !== null ? error : t('openHint'),
+          onClick: () => setOpen(value => !value),
+        },
+          h(Mark),
+          h('span', { className: 'ogl_label' }, label),
+        ),
+        open && usage !== null ? h(Card, { usage, t, onOpenPanel: openPanel }) : null,
+      );
+    }
+
+    function Panel({ ctx, t }) {
+      const config = useRowConfig(ctx);
+      const refreshMs = ((config && config.refreshSeconds) || 0) * 1000 || DEFAULT_REFRESH_MS;
+      const { usage, error, updatedAt, refresh } = useUsage(refreshMs);
+
+      return h('div', { className: 'ogl_panel' },
+        h('div', { className: 'ogl_panel-head' }, h(Mark), t('title')),
+        error !== null
+          ? h('div', { className: 'ogl_error' }, `${t('unavailable')}: ${error}`)
+          : usage === null
+            ? h('div', { className: 'ogl_muted' }, t('loading'))
+            : METER_KEYS.filter(k => usage[k]).map(k => {
+              const meter = usage[k];
+              return h('div', { key: k, className: 'ogl_row' },
+                h('span', { className: 'ogl_row-label' }, t(k)),
+                h('span', { className: 'ogl_row-value' }, `${percent(meter)}%`),
+                h('div', { className: 'ogl_row-bar' }, h('div', { className: 'ogl_bar' },
+                  h('div', { className: fillClass(meter), style: { width: `${percent(meter)}%` } }))),
+                h('div', { className: 'ogl_row-meta' },
+                  [meter.status === 'rate-limited' ? t('limitReached') : (meter.status || 'ok'),
+                    meter.resetsAt ? `${resetText(meter.resetsAt, t)} · ${new Date(meter.resetsAt).toLocaleString()}` : null]
+                    .filter(Boolean).join(' · ')),
+              );
+            }),
+        h('div', { className: 'ogl_panel-foot' },
+          h('span', { className: 'ogl_muted', style: { fontSize: 11 } },
+            [updatedAt ? `${t('updated')} ${updatedAt.toLocaleTimeString()}` : null,
+              `${t('every')} ${Math.round(refreshMs / 1000)}s`].filter(Boolean).join(' · ')),
+          h('button', { type: 'button', className: 'ogl_button', onClick: refresh }, t('refresh')),
+        ),
+        h('div', { className: 'ogl_panel-meta' },
+          h('div', null, `${t('endpoint')}: ${(config && config.endpoint) || 'https://opencode.ai/inference/go/v1/usage'}`),
+          h('div', null, `${t('credential')}: ${(config && config.apiKeyEnv) || 'OPENCODE_GO_API_KEY'}`),
+        ),
+      );
+    }
+
+    return {
+      inject: ['slots', 'locale', 'configForms', 'sidebarRight', 'sidebarRightTabs'],
+      apply(ctx) {
+        ensureStyles();
+
+        const locale = ctx.locale;
+        let t = (key) => key;
+        try {
+          if (locale && typeof locale.register === 'function') {
+            ctx.effect(() => locale.register(NS, DICTIONARIES), 'opencode-go-limits: dictionaries');
+          }
+          if (locale && typeof locale.bind === 'function') t = locale.bind(NS);
+        } catch (e) { /* keep the key-echoing fallback */ }
+
+        try {
+          ctx.effect(() => ctx.sidebarRightTabs.register({
+            id: TAB_ID,
+            kind: TAB_KIND,
+            title: () => t('title'),
+            guide: [{ id: 'open', order: 70, title: () => t('title'), description: () => t('guideHint') }],
+          }), 'opencode-go-limits: sidebar tab type');
+
+          ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
+            name: 'sidebar.right.pane.tab',
+            key: TAB_ID,
+          }, () => h(Panel, { ctx, t })));
+        } catch (e) {
+          console.warn('opencode-go-limits: sidebar panel unavailable', e);
+        }
+
+        ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
+          name: 'conversation.composer.dock',
+          id: 'opencode-go-limits',
+          order: 6,
+        }, () => h(Widget, { ctx, t })));
+      },
+    };
+  },
+});

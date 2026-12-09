@@ -1,0 +1,62 @@
+# opencode-go-limits-dsh
+
+A DSH plugin that shows how much of your OpenCode Go subscription you have used:
+the 5-hour, weekly, and monthly limits.
+
+## What it does
+
+- A pill in the composer dock, styled like the built-in token and cache-hit pills:
+  `>_ 5h 3% · 7d 1% · 30d 0%`.
+- Clicking the pill opens a dialog with a bar per window, its percentage, the
+  limit status, and when it resets.
+- Clicking the dialog opens the full panel in the right sidebar: exact reset
+  times, last refresh, refresh interval, the endpoint, the credential name, and a
+  Refresh button.
+
+## Requirements
+
+- DeepSeek Harness with the Web GUI.
+- An OpenCode Go subscription and its API key. The usage endpoint is
+  `https://opencode.ai/inference/go/v1/usage`
+  ([docs](https://opencode.ai/docs/console/go/#usage)).
+
+## Install
+
+1. Copy this directory anywhere on the machine.
+2. In DSH open **Plugins → Add plugin** and pick the directory (or install it from
+   the command line through the plugin manager).
+3. The plugin appears as **OpenCode Go limits**.
+
+## Configure the key
+
+The key never lives in this repository. The Host half resolves it from a DSH
+credential, by default `OPENCODE_GO_API_KEY` — the same name the `opencode-go`
+model provider uses, so an existing setup needs no extra step.
+
+If your key is stored under another name:
+
+- **Plugins → OpenCode Go limits → Configure** and change **API key credential**, or
+- paste a key into **API key** to override the credential.
+
+The key is read on the Host and never sent to the browser. Usage data reaches the
+widget through `/plugins/opencode-go-limits/usage` on the DSH host.
+
+## Layout
+
+| File | Role |
+| --- | --- |
+| `index.js` | Host half: `Config` schema, credential resolution, usage route |
+| `client.js` | Client half: pill, dialog, sidebar panel |
+| `cordis.patch.yml` | Bundle row and its default config |
+| `locale/*.json` | English and Russian metadata |
+| `docs/DETAIL.md` | Plugin detail page |
+| `icon.svg` | Original icon (not the OpenCode trademark) |
+
+## Notes
+
+- The OpenCode API reports percentages, not dollar amounts.
+- 401 means the key is invalid, 403 means the workspace has no active Go
+  subscription, 409 means no credential was found under the configured name.
+- The client half resolves `@deepseek-ai/schemastery` and
+  `@deepseek-ai/dsh-credentials` from the running DSH installation, so the bundle
+  declares no dependencies.

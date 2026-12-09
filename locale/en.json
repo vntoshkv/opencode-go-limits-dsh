@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "OpenCode Go limits",
+    "description": "Shows your OpenCode Go usage against the 5-hour, weekly, and monthly limits in the composer dock. Uses the OPENCODE_GO_API_KEY credential by default, so no key entry is needed.",
+    "detail": "docs/DETAIL.md"
+  }
+}
