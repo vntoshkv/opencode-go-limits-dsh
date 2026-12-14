@@ -26,6 +26,8 @@ If your key lives under a different name, keep it in the DSH credential store un
 
 Never put a key into the plugin configuration itself: the row config is written to the profile patch as plain text, so secrets belong in the credential store.
 
+If an earlier version stored a key in the row config, delete that `apiKey` line from the profile's `cordis.patch.yml` and rotate the key; this release no longer reads the field.
+
 The Host half calls `https://opencode.ai/inference/go/v1/usage` with `Authorization: Bearer <key>` and serves the result to the browser over `/plugins/opencode-go-limits/usage`. The key never reaches the browser.
 
 Response shape, per the [OpenCode docs](https://opencode.ai/docs/console/go/#usage):

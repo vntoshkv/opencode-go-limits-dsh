@@ -7,11 +7,12 @@ window.__ModuleLoader__.load({
 
     const ROUTE_PATH = '/plugins/opencode-go-limits/usage';
     // Settings forms are keyed by the Loader entry id (entry.options.id), the same
-    // key the core uses for "ui-chat", "ui-settings" and "locale".
-    const CONFIG_NAMESPACE = 'opencode-go-limits';
-    const TAB_ID = '@local/opencode-go-limits-dsh/panel';
-    const TAB_KIND = 'opencode-go-limits';
+    // key the core uses for "ui-chat", "ui-settings" and "locale"; the row id is
+    // also the locale namespace and the sidebar tab kind.
     const NS = 'opencode-go-limits';
+    const CONFIG_NAMESPACE = NS;
+    const TAB_KIND = NS;
+    const TAB_ID = '@local/opencode-go-limits-dsh/panel';
     const STYLE_ID = '@local/opencode-go-limits-dsh/styles';
     const DEFAULT_REFRESH_MS = 5 * 60 * 1000;
     const MIN_REFRESH_MS = 30000;

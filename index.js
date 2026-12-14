@@ -41,6 +41,14 @@ const schemastery = resolveFromInstall('@deepseek-ai/schemastery')
 const z = schemastery.default ?? schemastery
 const credentialsModule = resolveFromInstall('@deepseek-ai/dsh-credentials')
 const credentialRef = credentialsModule.credentialRef || ((name) => name)
+const cosmokit = resolveFromInstall('@deepseek-ai/cosmokit')
+const isVolatile = cosmokit.isVolatile
+  || ((value) => value !== null && typeof value === 'object' && typeof value.get === 'function')
+
+/** Settings exposes editable fields as live references; read the current value. */
+function readValue(value) {
+  return isVolatile(value) ? value.get() : value
+}
 
 const DEFAULT_ENDPOINT = 'https://opencode.ai/inference/go/v1/usage'
 const DEFAULT_CREDENTIAL = 'OPENCODE_GO_API_KEY'
@@ -52,13 +60,16 @@ const MIN_CACHE_TTL_MS = 5000
 export const inject = ['webServer', 'credentials']
 
 export const Config = z.object({
-  endpoint: z.string().default(DEFAULT_ENDPOINT),
-  apiKeyEnv: z.string().role('credential-ref').default(DEFAULT_CREDENTIAL),
-  refreshSeconds: z.number().step(1).min(30).default(300),
+  // Volatile fields are the only ones a settings form can expose; the handler reads
+  // them through readValue() so an edit applies without reloading the plugin.
+  endpoint: z.string().volatile().default(DEFAULT_ENDPOINT),
+  apiKeyEnv: z.string().volatile().role('credential-ref').default(DEFAULT_CREDENTIAL),
+  refreshSeconds: z.number().volatile().step(1).min(30).default(300),
 })
 
 async function resolveApiKey(ctx, config) {
-  const name = typeof config.apiKeyEnv === 'string' ? config.apiKeyEnv.trim() : ''
+  const raw = readValue(config.apiKeyEnv)
+  const name = typeof raw === 'string' ? raw.trim() : ''
   if (name === '') return undefined
   const hit = await ctx.credentials.resolve(credentialRef(name))
   return hit && typeof hit.value === 'string' && hit.value !== '' ? hit.value : undefined
@@ -73,7 +84,7 @@ function sendJson(res, statusCode, payload) {
 
 /** Cache a successful payload briefly, never longer than a third of the poll interval. */
 function cacheTtlMs(config) {
-  const seconds = Number(config && config.refreshSeconds)
+  const seconds = Number(readValue(config && config.refreshSeconds))
   const thirdInterval = Number.isFinite(seconds) && seconds > 0 ? (seconds * 1000) / 3 : CACHE_TTL_MS
   return Math.max(MIN_CACHE_TTL_MS, Math.min(CACHE_TTL_MS, thirdInterval))
 }
@@ -136,13 +147,13 @@ export function apply(ctx, config) {
     }
     if (apiKey === undefined) {
       sendJson(res, 409, {
-        error: `no API key: set ${config.apiKeyEnv || DEFAULT_CREDENTIAL} as a DSH credential`,
+        error: `no API key: set ${readValue(config.apiKeyEnv) || DEFAULT_CREDENTIAL} as a DSH credential`,
       })
       return
     }
     // The cached payload belongs to one credential and endpoint: a rotated key must
     // not be answered with numbers fetched under the previous one.
-    const endpoint = config.endpoint || DEFAULT_ENDPOINT
+    const endpoint = readValue(config.endpoint) || DEFAULT_ENDPOINT
     // A manual refresh bypasses the short cache.
     const force = typeof req.url === 'string' && req.url.includes('force=1')
     const ttl = cacheTtlMs(config)

@@ -41,6 +41,10 @@ A row config is persisted in the profile patch as plain text, so a key pasted in
 configuration would land on disk and in profile backups. Secrets belong in the
 credential store.
 
+If an earlier version stored a key in the row config, delete that `apiKey` line from
+the profile's `cordis.patch.yml` and rotate the key: this release no longer reads the
+field, but it stays in the file — and in its backups — until you remove it.
+
 The key is read on the Host and never sent to the browser. Usage data reaches the
 widget through `/plugins/opencode-go-limits/usage` on the DSH host.
 
