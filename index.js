@@ -140,15 +140,18 @@ export function apply(ctx, config) {
       })
       return
     }
+    // The cached payload belongs to one credential and endpoint: a rotated key must
+    // not be answered with numbers fetched under the previous one.
+    const endpoint = config.endpoint || DEFAULT_ENDPOINT
     const ttl = cacheTtlMs(config)
-    if (cached !== null && Date.now() - cached.at < ttl) {
+    if (cached !== null && cached.key === apiKey && cached.endpoint === endpoint && Date.now() - cached.at < ttl) {
       sendResult(res, cached)
       return
     }
     if (inFlight === null) {
-      inFlight = fetchUsage(config.endpoint || DEFAULT_ENDPOINT, apiKey)
+      inFlight = fetchUsage(endpoint, apiKey)
         .then((result) => {
-          if (result.status === 200) cached = { ...result, at: Date.now() }
+          if (result.status === 200) cached = { ...result, at: Date.now(), key: apiKey, endpoint }
           return result
         })
         .finally(() => { inFlight = null })
