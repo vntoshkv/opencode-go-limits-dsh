@@ -91,8 +91,8 @@ window.__ModuleLoader__.load({
 .ogl_bar-fill-critical{background:#d64545;opacity:1}
 .ogl_card-open{pointer-events:auto;cursor:pointer}
 .ogl_card-open:hover{border-color:var(--dsw-alias-border-l3)}
-.ogl_card:focus-visible{outline:2px solid var(--dsw-alias-border-l3);outline-offset:2px}
-.ogl_hint{margin-top:6px;color:var(--dsw-alias-label-caption);font-size:11px}
+.ogl_card-action{width:100%;margin-top:8px;text-align:center}
+.ogl_button:focus-visible{outline:2px solid var(--dsw-alias-border-l3);outline-offset:2px}
 .ogl_panel{padding:14px 16px;color:var(--dsw-alias-label-primary);font-size:12px;line-height:18px;font-variant-numeric:tabular-nums;overflow-y:auto}
 .ogl_panel-head{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-weight:600;font-size:13px}
 .ogl_panel-head svg{width:16px;height:16px;flex:none;opacity:.8}
@@ -228,29 +228,25 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function Card({ usage, t, onOpenPanel, onClose }) {
-      const ref = React.useRef(null);
-      useEffect(() => { if (ref.current !== null) ref.current.focus(); }, []);
+    function Card({ usage, t, onOpenPanel }) {
+      const actionRef = React.useRef(null);
+      // Focus the action, not the container: a dialog keeps its meters readable and
+      // the button is the one thing a keyboard user needs to reach.
+      useEffect(() => { if (actionRef.current !== null) actionRef.current.focus(); }, []);
       return h('div', {
-        ref,
         className: 'ogl_card ogl_card-open',
-        role: 'button',
-        tabIndex: 0,
-        'aria-label': t('panelHint'),
+        role: 'dialog',
+        'aria-label': t('title'),
         onClick: onOpenPanel,
-        onKeyDown: (event) => {
-          if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault();
-            onOpenPanel();
-          } else if (event.key === 'Escape') {
-            event.preventDefault();
-            onClose();
-          }
-        },
       },
         h('div', { className: 'ogl_card-title' }, h(Mark), t('title')),
         ...METER_KEYS.filter(k => usage[k]).map(k => h(MeterRow, { key: k, meterKey: k, meter: usage[k], t })),
-        h('div', { className: 'ogl_hint' }, t('panelHint')),
+        h('button', {
+          ref: actionRef,
+          type: 'button',
+          className: 'ogl_button ogl_card-action',
+          onClick: (event) => { event.stopPropagation(); onOpenPanel(); },
+        }, t('panelHint')),
       );
     }
 
@@ -265,6 +261,7 @@ window.__ModuleLoader__.load({
       const openPanel = useCallback(() => {
         setOpen(false);
         try { ctx.sidebarRight.openTab(TAB_KIND); } catch (e) { /* no session context */ }
+        if (pillRef.current !== null) pillRef.current.focus();
       }, [ctx]);
 
       const closeCard = useCallback(() => {
@@ -314,7 +311,7 @@ window.__ModuleLoader__.load({
           h(Mark),
           h('span', { className: 'ogl_label' }, label),
         ),
-        open && usage !== null ? h(Card, { usage, t, onOpenPanel: openPanel, onClose: closeCard }) : null,
+        open && usage !== null ? h(Card, { usage, t, onOpenPanel: openPanel }) : null,
       );
     }
 
