@@ -6,7 +6,9 @@ window.__ModuleLoader__.load({
     const { useEffect, useState, useCallback } = React;
 
     const ROUTE_PATH = '/plugins/opencode-go-limits/usage';
-    const CONFIG_NAMESPACE = '@local/opencode-go-limits-dsh#opencode-go-limits';
+    // Settings forms are keyed by the Loader entry id (entry.options.id), the same
+    // key the core uses for "ui-chat", "ui-settings" and "locale".
+    const CONFIG_NAMESPACE = 'opencode-go-limits';
     const TAB_ID = '@local/opencode-go-limits-dsh/panel';
     const TAB_KIND = 'opencode-go-limits';
     const NS = 'opencode-go-limits';
@@ -299,8 +301,8 @@ window.__ModuleLoader__.load({
           h('button', { type: 'button', className: 'ogl_button', onClick: refresh }, t('refresh')),
         ),
         h('div', { className: 'ogl_panel-meta' },
-          h('div', null, `${t('endpoint')}: ${(config && config.endpoint) || 'https://opencode.ai/inference/go/v1/usage'}`),
-          h('div', null, `${t('credential')}: ${(config && config.apiKeyEnv) || 'OPENCODE_GO_API_KEY'}`),
+          h('div', null, `${t('endpoint')}: ${(config && config.endpoint) || '—'}`),
+          h('div', null, `${t('credential')}: ${(config && config.apiKeyEnv) || '—'}`),
         ),
       );
     }
