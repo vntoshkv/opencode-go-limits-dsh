@@ -1,69 +1,97 @@
-# opencode-go-limits-dsh
+# OpenCode Go limits
 
-A DSH plugin that shows how much of your OpenCode Go subscription you have used:
-the 5-hour, weekly, and monthly limits.
+[![CI](https://github.com/vntoshkv/opencode-go-limits-dsh/actions/workflows/ci.yml/badge.svg)](https://github.com/vntoshkv/opencode-go-limits-dsh/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-## What it does
+Расход лимитов подписки OpenCode Go в DeepSeek Harness: 5 часов, неделя и месяц —
+в доке композера и в правой панели. Ключ живёт на Host и в браузер не попадает.
 
-- A pill in the composer dock, styled like the built-in token and cache-hit pills:
-  `>_ 5h 3% · 7d 1% · 30d 0%`.
-- Clicking the pill opens a card with a bar per window, its percentage, the
-  limit status, and when it resets.
-- The card's button (or Enter on it) opens the full panel in the right sidebar:
-  exact reset times, last refresh, refresh interval, the endpoint, the credential
-  name, and a Refresh button. Escape closes the card and returns focus to the pill.
+## Зачем
 
-## Requirements
+- **Лимит виден до того, как закончится.** Пилюля рядом с полем ввода показывает
+  проценты по всем трём окнам, а карточка и панель — статус и время сброса.
+- **Ничего не нужно настраивать.** Если ключ OpenCode Go уже лежит в DSH под именем
+  `OPENCODE_GO_API_KEY`, плагин подхватит его сам.
+- **Ключ не уходит в браузер.** Клиент получает готовый JSON с процентами, а не
+  токен: запрос к `opencode.ai` делает Host-половина.
 
-- DeepSeek Harness with the Web GUI.
-- An OpenCode Go subscription and its API key. The usage endpoint is
-  `https://opencode.ai/inference/go/v1/usage`
-  ([docs](https://opencode.ai/docs/console/go/#usage)).
+## Что умеет
 
-## Install
+- Пилюля `>_ 5h 3% · 7d 1% · 30d 0%` в доке композера; при 70 % жёлтая, при 90 %
+  и статусе `rate-limited` — красная.
+- Клик по пилюле открывает карточку: полоса на каждое окно, процент, статус,
+  «сброс через …».
+- Кнопка в карточке открывает полную панель в правой панели: точное время сброса,
+  последнее обновление, интервал опроса, endpoint, имя креденшела и «Обновить».
+- Клавиатура: `Tab` до пилюли, `Enter` — карточка, `Enter` на кнопке — панель,
+  `Escape` закрывает карточку и возвращает фокус.
+- Интерфейс на английском и русском.
 
-1. Copy this directory anywhere on the machine.
-2. In DSH open **Plugins → Add plugin** and pick the directory (or install it from
-   the command line through the plugin manager).
-3. The plugin appears as **OpenCode Go limits**.
+## Как начать
 
-## Configure the key
+1. Сохраните ключ OpenCode Go в DSH как `OPENCODE_GO_API_KEY` (тот же ключ, что
+   использует провайдер `opencode-go`). Если ключ под другим именем — перейдите к
+   шагу 3 и укажите это имя.
+2. Установите плагин: **Plugins → Add plugin** и укажите
+   `git+https://github.com/vntoshkv/opencode-go-limits-dsh.git` (или локальную папку
+   репозитория). Включите **OpenCode Go limits** в списке.
+3. Если имя креденшела отличается: **Plugins → OpenCode Go limits → Configure** →
+   **API key credential** → имя вашего креденшела.
 
-The key never lives in this repository or in the plugin configuration. The Host half
-resolves it from a DSH credential, by default `OPENCODE_GO_API_KEY` — the same name the
-`opencode-go` model provider uses, so an existing setup needs no extra step.
+Ключ в конфигурацию не вставляйте: конфигурация строки сохраняется в патч профиля
+открытым текстом, а секреты живут в credential-store.
 
-If your key is stored under another name, keep it in the DSH credential store under
-that name and point the row at it: **Plugins → OpenCode Go limits → Configure**, then
-set **API key credential** to that name.
+## Настройки
 
-A row config is persisted in the profile patch as plain text, so a key pasted into the
-configuration would land on disk and in profile backups. Secrets belong in the
-credential store.
+| Поле | По умолчанию | Зачем |
+|---|---|---|
+| Endpoint | `https://opencode.ai/inference/go/v1/usage` | Адрес usage-эндпоинта OpenCode |
+| API key credential | `OPENCODE_GO_API_KEY` | Имя ключа в DSH credential-store |
+| Refresh interval | `300` | Период опроса в секундах, от 30 до 86400 |
 
-If an earlier version stored a key in the row config, delete that `apiKey` line from
-the profile's `cordis.patch.yml` and rotate the key: this release no longer reads the
-field, but it stays in the file — and in its backups — until you remove it.
+Изменения применяются без перезапуска плагина.
 
-The key is read on the Host and never sent to the browser. Usage data reaches the
-widget through `/plugins/opencode-go-limits/usage` on the DSH host.
+## Как это работает
 
-## Layout
+Host-половина регистрирует маршрут `/plugins/opencode-go-limits/usage`, читает ключ
+из credential-store, добавляет `Authorization: Bearer` и проксирует ответ
+`opencode.ai`. Браузер получает только проценты.
 
-| File | Role |
-| --- | --- |
-| `index.js` | Host half: `Config` schema, credential resolution, usage route |
-| `client.js` | Client half: pill, card, sidebar panel |
-| `cordis.patch.yml` | Bundle row and its default config |
-| `locale/*.json` | English and Russian metadata |
-| `docs/DETAIL.md` | Plugin detail page |
-| `icon.svg` | Original icon (not the OpenCode trademark) |
+- Ответ upstream ограничен 10 секундами: по таймауту маршрут отвечает `504`.
+- Параллельные запросы виджета и панели объединяются в один запрос к upstream,
+  успешный ответ кэшируется на 30 секунд; кнопка «Обновить» кэш обходит.
+- При сбое клиент отступает 15 → 30 → 60 → 120 секунд (не дольше интервала), так
+  что после исправления ключа данные возвращаются без ожидания целого периода.
 
-## Notes
+## Ограничения
 
-- The OpenCode API reports percentages, not dollar amounts.
-- 401 means the key is invalid, 403 means the workspace has no active Go
-  subscription, 409 means no credential was found under the configured name.
-- The Host half resolves `@deepseek-ai/schemastery`, `@deepseek-ai/dsh-credentials` and
-  `@deepseek-ai/cosmokit` from the running DSH installation, so the bundle declares no
-  dependencies.
+- OpenCode отдаёт проценты, а не суммы в деньгах, поэтому метры показывают только
+  проценты.
+- `401` — ключ неверный, `403` — у рабочего пространства нет активной подписки Go,
+  `409` — ключ не найден в credential-store под настроенным именем.
+- Плагин не сканирует настройки других плагинов и не читает файл креденшелов сам:
+  он запрашивает ровно одно имя, которое вы указали.
+
+## Установка из исходников
+
+```sh
+git clone https://github.com/vntoshkv/opencode-go-limits-dsh.git
+dsh plugin --profile desktop add git+https://github.com/vntoshkv/opencode-go-limits-dsh.git
+```
+
+Установка через менеджер плагинов сама добавляет `@local/opencode-go-limits-dsh` в
+`dsh.profile.bundles` профиля. Если ставите вручную, добавьте бандл и перезапустите
+Harness.
+
+## Документация
+
+| Документ | О чём |
+|---|---|
+| [docs/DETAIL.md](docs/DETAIL.md) | Страница плагина: где появляется, настройка, ответ API |
+| [CHANGELOG.md](CHANGELOG.md) | Что изменилось по версиям |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Как прислать доработку |
+| [SECURITY.md](SECURITY.md) | Как сообщить об уязвимости |
+
+## Лицензия
+
+[MIT](LICENSE) © 2026 vntoshkv.

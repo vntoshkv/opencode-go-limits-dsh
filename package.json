@@ -2,6 +2,14 @@
   "name": "@local/opencode-go-limits-dsh",
   "version": "2.0.0",
   "private": true,
+  "description": "OpenCode Go subscription limits in the DeepSeek Harness composer and sidebar.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vntoshkv/opencode-go-limits-dsh.git"
+  },
+  "homepage": "https://github.com/vntoshkv/opencode-go-limits-dsh#readme",
+  "keywords": ["deepseek-harness", "dsh-plugin", "opencode", "limits", "usage"],
   "type": "module",
   "exports": {
     ".": "./index.js",
@@ -19,4 +27,3 @@
     }
   }
 }
-
