@@ -37,6 +37,7 @@ window.__ModuleLoader__.load({
         every: 'refresh every',
         unavailable: 'Go limits unavailable',
         loading: 'Loading…',
+        timedOut: 'timeout',
         openHint: 'Click for details',
         panelHint: 'Click to open the panel →',
         guideHint: 'Usage for the OpenCode Go plan',
@@ -56,6 +57,7 @@ window.__ModuleLoader__.load({
         every: 'обновление каждые',
         unavailable: 'Лимиты Go недоступны',
         loading: 'Загрузка…',
+        timedOut: 'таймаут',
         openHint: 'Нажмите, чтобы посмотреть детали',
         panelHint: 'Нажмите, чтобы открыть панель →',
         guideHint: 'Расход лимитов подписки OpenCode Go',
@@ -125,15 +127,6 @@ window.__ModuleLoader__.load({
       return value;
     }
 
-    /** A route failure that knows whether waiting helps: 5xx and 429 are transient. */
-    class UsageError extends Error {
-      constructor(message, retryable) {
-        super(message);
-        this.name = 'UsageError';
-        this.retryable = retryable;
-      }
-    }
-
     /** Back off 15s, 30s, 60s, 120s — never past the configured poll interval. */
     function retryDelay(attempt, refreshMs) {
       return Math.max(RETRY_MS, Math.min(RETRY_MS * 2 ** Math.min(attempt, 8), RETRY_MAX_MS, refreshMs));
@@ -146,7 +139,7 @@ window.__ModuleLoader__.load({
       return Math.min(Math.max(ms, MIN_REFRESH_MS), MAX_REFRESH_MS);
     }
 
-    function useUsage(refreshMs) {
+    function useUsage(refreshMs, t) {
       const [usage, setUsage] = useState(null);
       const [error, setError] = useState(null);
       const [updatedAt, setUpdatedAt] = useState(null);
@@ -171,12 +164,7 @@ window.__ModuleLoader__.load({
               signal: controller.signal,
             });
             const json = await res.json().catch(() => null);
-            if (!res.ok) {
-              throw new UsageError(
-                (json && json.error) || `HTTP ${res.status}`,
-                res.status >= 500 || res.status === 429,
-              );
-            }
+            if (!res.ok) throw new Error((json && json.error) || `HTTP ${res.status}`);
             if (cancelled) return;
             setUsage((json && json.usage) || null);
             setError(null);
@@ -184,15 +172,12 @@ window.__ModuleLoader__.load({
             attempt = 0;
           } catch (e) {
             if (cancelled) return;
-            setError(String((e && e.message) || e));
-            // 401, 403, 409 and other client errors are not transient: wait for the
-            // next scheduled poll instead of retrying every 15 seconds.
-            if (e && e.retryable === false) {
-              attempt = 0;
-            } else {
-              delay = retryDelay(attempt, refreshMs);
-              attempt += 1;
-            }
+            setError(e && e.name === 'AbortError' ? t('timedOut') : String((e && e.message) || e));
+            // Back off on every failure: a missing credential or a route that is
+            // briefly absent recovers within seconds, and the growing delay stops
+            // the "retry every 15 seconds forever" behaviour for a persistent one.
+            delay = retryDelay(attempt, refreshMs);
+            attempt += 1;
           } finally {
             clearTimeout(timeout);
           }
@@ -268,7 +253,7 @@ window.__ModuleLoader__.load({
     function Widget({ ctx, t }) {
       const config = useRowConfig(ctx);
       const refreshMs = refreshInterval(config);
-      const { usage, error } = useUsage(refreshMs);
+      const { usage, error } = useUsage(refreshMs, t);
       const [open, setOpen] = useState(false);
       const rootRef = React.useRef(null);
 
@@ -325,7 +310,7 @@ window.__ModuleLoader__.load({
     function Panel({ ctx, t }) {
       const config = useRowConfig(ctx);
       const refreshMs = refreshInterval(config);
-      const { usage, error, updatedAt, refresh } = useUsage(refreshMs);
+      const { usage, error, updatedAt, refresh } = useUsage(refreshMs, t);
 
       return h('div', { className: 'ogl_panel' },
         h('div', { className: 'ogl_panel-head' }, h(Mark), t('title')),
