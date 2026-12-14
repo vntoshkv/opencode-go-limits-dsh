@@ -46,6 +46,8 @@ const DEFAULT_ENDPOINT = 'https://opencode.ai/inference/go/v1/usage'
 const DEFAULT_CREDENTIAL = 'OPENCODE_GO_API_KEY'
 const ROUTE_PATH = '/plugins/opencode-go-limits/usage'
 const REQUEST_TIMEOUT_MS = 10000
+const CACHE_TTL_MS = 30000
+const MIN_CACHE_TTL_MS = 5000
 
 export const inject = ['webServer', 'credentials']
 
@@ -71,7 +73,55 @@ function sendJson(res, statusCode, payload) {
   res.end(JSON.stringify(payload))
 }
 
+/** Cache a successful payload briefly, never longer than a third of the poll interval. */
+function cacheTtlMs(config) {
+  const seconds = Number(config && config.refreshSeconds)
+  const thirdInterval = Number.isFinite(seconds) && seconds > 0 ? (seconds * 1000) / 3 : CACHE_TTL_MS
+  return Math.max(MIN_CACHE_TTL_MS, Math.min(CACHE_TTL_MS, thirdInterval))
+}
+
+/** One upstream request with its own deadline; never throws. */
+async function fetchUsage(endpoint, apiKey) {
+  const controller = new AbortController()
+  let timedOut = false
+  const timeout = setTimeout(() => { timedOut = true; controller.abort() }, REQUEST_TIMEOUT_MS)
+  try {
+    const upstream = await fetch(endpoint, {
+      headers: { Authorization: `Bearer ${apiKey}` },
+      signal: controller.signal,
+    })
+    return {
+      status: upstream.status,
+      body: await upstream.text(),
+      contentType: upstream.headers.get('content-type') || 'application/json; charset=utf-8',
+    }
+  } catch (error) {
+    return {
+      status: timedOut ? 504 : 502,
+      body: JSON.stringify({
+        error: timedOut ? 'usage request timed out' : `usage request failed: ${(error && error.message) || error}`,
+      }),
+      contentType: 'application/json; charset=utf-8',
+    }
+  } finally {
+    clearTimeout(timeout)
+  }
+}
+
+function sendResult(res, result) {
+  if (res.destroyed || res.writableEnded) return
+  res.statusCode = result.status
+  res.setHeader('content-type', result.contentType)
+  res.setHeader('cache-control', 'no-store')
+  res.end(result.body)
+}
+
 export function apply(ctx, config) {
+  // The widget and the sidebar panel poll independently, and every open window
+  // adds another client: share one upstream request and reuse a fresh result.
+  let cached = null
+  let inFlight = null
+
   const handler = async (req, res) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       sendJson(res, 405, { error: 'method not allowed' })
@@ -90,35 +140,30 @@ export function apply(ctx, config) {
       })
       return
     }
-    // Bound the upstream call: a stalled endpoint must not keep the route response
-    // open forever, and a browser that went away must not leave a request hanging.
-    const controller = new AbortController()
-    let timedOut = false
-    const timeout = setTimeout(() => { timedOut = true; controller.abort() }, REQUEST_TIMEOUT_MS)
-    const onClose = () => controller.abort()
-    res.on('close', onClose)
-    let upstream
-    try {
-      upstream = await fetch(config.endpoint || DEFAULT_ENDPOINT, {
-        headers: { Authorization: `Bearer ${apiKey}` },
-        signal: controller.signal,
-      })
-    } catch (error) {
-      if (timedOut && !res.destroyed) {
-        sendJson(res, 504, { error: 'usage request timed out' })
-      } else if (!res.destroyed && !res.writableEnded) {
-        sendJson(res, 502, { error: `usage request failed: ${(error && error.message) || error}` })
-      }
+    const ttl = cacheTtlMs(config)
+    if (cached !== null && Date.now() - cached.at < ttl) {
+      sendResult(res, cached)
       return
-    } finally {
-      clearTimeout(timeout)
-      res.off('close', onClose)
     }
-    const body = await upstream.text()
-    res.statusCode = upstream.status
-    res.setHeader('content-type', upstream.headers.get('content-type') || 'application/json; charset=utf-8')
-    res.setHeader('cache-control', 'no-store')
-    res.end(body)
+    if (inFlight === null) {
+      inFlight = fetchUsage(config.endpoint || DEFAULT_ENDPOINT, apiKey)
+        .then((result) => {
+          if (result.status === 200) cached = { ...result, at: Date.now() }
+          return result
+        })
+        .finally(() => { inFlight = null })
+    }
+    let result
+    try {
+      result = await inFlight
+    } catch (error) {
+      result = {
+        status: 502,
+        body: JSON.stringify({ error: `usage request failed: ${(error && error.message) || error}` }),
+        contentType: 'application/json; charset=utf-8',
+      }
+    }
+    sendResult(res, result)
   }
 
   return ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: ROUTE_PATH, handler }))
