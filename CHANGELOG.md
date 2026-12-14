@@ -17,7 +17,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 - The usage request is bounded. The Host gives the upstream call a 10-second timeout
   and answers 504 when it expires; the client aborts on teardown and reports a
   localized "timeout" instead of the browser's abort text.
-- The row configuration is read by its Loader entry id, so `refreshSeconds` and
+- The row fields are declared live (volatile), so the Configure form exists at all,
+  and the Host reads them per request: an edit applies without reloading the plugin.
+  The client reads the same form by its Loader entry id, so `refreshSeconds` and
   `apiKeyEnv` from Configure reach the widget and the panel for the first time.
 - Concurrent polls share one upstream request, and a successful payload is cached for
   `min(30, refreshSeconds / 3)` seconds. The cache and any pending request are keyed by
