@@ -62,9 +62,9 @@ export const inject = ['webServer', 'credentials']
 export const Config = z.object({
   // Volatile fields are the only ones a settings form can expose; the handler reads
   // them through readValue() so an edit applies without reloading the plugin.
-  endpoint: z.string().volatile().default(DEFAULT_ENDPOINT),
-  apiKeyEnv: z.string().volatile().role('credential-ref').default(DEFAULT_CREDENTIAL),
-  refreshSeconds: z.number().volatile().step(1).min(30).default(300),
+  endpoint: z.string().volatile().description('Usage endpoint').default(DEFAULT_ENDPOINT),
+  apiKeyEnv: z.string().volatile().role('credential-ref').description('API key credential').default(DEFAULT_CREDENTIAL),
+  refreshSeconds: z.number().volatile().description('Refresh interval in seconds').step(1).min(30).default(300),
 })
 
 async function resolveApiKey(ctx, config) {
