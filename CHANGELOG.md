@@ -11,9 +11,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 ### Fixed
 
 - Polling no longer multiplies on failure. One timer schedules the next poll only
-  after the current one settles, and every failure backs off 15s → 30s → 60s → 120s,
-  so a credential saved while the widget shows an error recovers within seconds while
-  a persistent failure stops the old 15-second hammering.
+  after the current one settles, and every failure backs off 15s → 30s → 60s → 120s
+  up to the configured refresh interval, so a credential saved while the widget shows
+  an error recovers quickly while a persistent failure stops the old 15-second
+  hammering.
 - The usage request is bounded. The Host gives the upstream call a 10-second timeout
   and answers 504 when it expires; the client aborts on teardown and reports a
   localized "timeout" instead of the browser's abort text.
@@ -36,9 +37,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 - The plugin stylesheet is created and disposed with the plugin, and a reinstall with
   edited CSS applies without a hard page reload.
 - The limits card stays a labelled dialog with its meters readable to assistive
-  technology and gains an "open the panel" button. The card is focused on open, Enter
-  opens the panel, Escape closes the card and returns focus to the pill, and
-  `aria-expanded` is only set when a card is shown.
+  technology and gains an "open the panel" button. Focus moves to that button when the
+  card opens, Escape closes the card and returns focus to the pill, and
+  `aria-expanded` is true only while a card is shown.
 - Meter statuses and reset units come from the locale dictionary instead of raw
   English, and an unparsable reset timestamp is skipped instead of rendering
   "Invalid Date".

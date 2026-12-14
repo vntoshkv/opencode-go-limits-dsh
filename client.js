@@ -46,7 +46,7 @@ window.__ModuleLoader__.load({
         loading: 'Loading…',
         timedOut: 'timeout',
         openHint: 'Click for details',
-        panelHint: 'Click to open the panel →',
+        openPanel: 'Open the panel',
         guideHint: 'Usage for the OpenCode Go plan',
       },
       ru: {
@@ -70,7 +70,7 @@ window.__ModuleLoader__.load({
         loading: 'Загрузка…',
         timedOut: 'таймаут',
         openHint: 'Нажмите, чтобы посмотреть детали',
-        panelHint: 'Нажмите, чтобы открыть панель →',
+        openPanel: 'Открыть панель',
         guideHint: 'Расход лимитов подписки OpenCode Go',
       },
     };
@@ -294,7 +294,7 @@ window.__ModuleLoader__.load({
           type: 'button',
           className: 'ogl_button ogl_card-action',
           onClick: (event) => { event.stopPropagation(); onOpenPanel(); },
-        }, t('panelHint')),
+        }, t('openPanel')),
       );
     }
 
@@ -308,8 +308,10 @@ window.__ModuleLoader__.load({
 
       const openPanel = useCallback(() => {
         setOpen(false);
-        try { ctx.sidebarRight.openTab(TAB_KIND); } catch (e) { /* no session context */ }
+        // Focus the pill before opening: the panel may take focus itself, and a later
+        // focus() here would pull the user back out of it.
         if (pillRef.current !== null) pillRef.current.focus();
+        try { ctx.sidebarRight.openTab(TAB_KIND); } catch (e) { /* no session context */ }
       }, [ctx]);
 
       const closeCard = useCallback(() => {
