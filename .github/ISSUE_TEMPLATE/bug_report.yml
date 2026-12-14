@@ -1,0 +1,44 @@
+name: Bug report
+description: Плагин работает не так, как ожидалось
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Чем точнее шаги, тем быстрее найдётся причина. Токены и ключи не прикладывайте.
+  - type: textarea
+    id: repro
+    attributes:
+      label: Шаги воспроизведения
+      description: Минимальная последовательность, которая приводит к проблеме.
+      placeholder: |
+        1. Открыть Plugins → OpenCode Go limits
+        2. ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Ожидаемое и фактическое
+      placeholder: |
+        Ожидал: ...
+        Получил: ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Версия и окружение
+      description: Версия плагина, версия DSH, ОС.
+      placeholder: plugin 2.0.0, DSH 0.3.0-rc.1, Windows 11
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Логи и ошибки
+      description: Сообщения из консоли браузера или из лога плагина в профиле.
+      render: shell
+    validations:
+      required: false
