@@ -34,6 +34,10 @@ window.__ModuleLoader__.load({
         resetting: 'resetting',
         limitReached: 'limit reached',
         updated: 'updated',
+        statusOk: 'ok',
+        unitMin: 'm',
+        unitHour: 'h',
+        unitDay: 'd',
         refresh: 'Refresh',
         endpoint: 'Endpoint',
         credential: 'Credential',
@@ -42,7 +46,7 @@ window.__ModuleLoader__.load({
         loading: 'Loading…',
         timedOut: 'timeout',
         openHint: 'Click for details',
-        panelHint: 'Click to open the panel →',
+        openPanel: 'Open the panel',
         guideHint: 'Usage for the OpenCode Go plan',
       },
       ru: {
@@ -54,6 +58,10 @@ window.__ModuleLoader__.load({
         resetting: 'сбрасывается',
         limitReached: 'лимит исчерпан',
         updated: 'обновлено',
+        statusOk: 'норма',
+        unitMin: 'м',
+        unitHour: 'ч',
+        unitDay: 'д',
         refresh: 'Обновить',
         endpoint: 'Эндпоинт',
         credential: 'Креденшел',
@@ -62,7 +70,7 @@ window.__ModuleLoader__.load({
         loading: 'Загрузка…',
         timedOut: 'таймаут',
         openHint: 'Нажмите, чтобы посмотреть детали',
-        panelHint: 'Нажмите, чтобы открыть панель →',
+        openPanel: 'Открыть панель',
         guideHint: 'Расход лимитов подписки OpenCode Go',
       },
     };
@@ -92,7 +100,8 @@ window.__ModuleLoader__.load({
 .ogl_bar-fill-critical{background:#d64545;opacity:1}
 .ogl_card-open{pointer-events:auto;cursor:pointer}
 .ogl_card-open:hover{border-color:var(--dsw-alias-border-l3)}
-.ogl_hint{margin-top:6px;color:var(--dsw-alias-label-caption);font-size:11px}
+.ogl_card-action{width:100%;margin-top:8px;text-align:center}
+.ogl_button:focus-visible{outline:2px solid var(--dsw-alias-border-l3);outline-offset:2px}
 .ogl_panel{padding:14px 16px;color:var(--dsw-alias-label-primary);font-size:12px;line-height:18px;font-variant-numeric:tabular-nums;overflow-y:auto}
 .ogl_panel-head{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-weight:600;font-size:13px}
 .ogl_panel-head svg{width:16px;height:16px;flex:none;opacity:.8}
@@ -104,14 +113,21 @@ window.__ModuleLoader__.load({
 .ogl_error{color:#d64545}
 `;
 
+    /** Insert or refresh the plugin stylesheet, returning the disposer that removes it. */
     function ensureStyles() {
-      if (typeof document === 'undefined') return;
-      if (document.querySelector(`style[data-plugin-css="${STYLE_ID}"]`) !== null) return;
-      const tag = document.createElement('style');
-      tag.dataset.plugin = '@local/opencode-go-limits-dsh';
-      tag.dataset.pluginCss = STYLE_ID;
-      tag.textContent = STYLES;
-      document.head.appendChild(tag);
+      if (typeof document === 'undefined') return () => {};
+      const selector = `style[data-plugin-css="${STYLE_ID}"]`;
+      let tag = document.querySelector(selector);
+      if (tag === null) {
+        tag = document.createElement('style');
+        tag.dataset.plugin = '@local/opencode-go-limits-dsh';
+        tag.dataset.pluginCss = STYLE_ID;
+        document.head.appendChild(tag);
+      }
+      // A reinstall can carry edited CSS: refresh the text instead of keeping the
+      // stale tag that the guard would otherwise preserve forever.
+      if (tag.textContent !== STYLES) tag.textContent = STYLES;
+      return () => { if (tag !== null && tag.parentNode !== null) tag.parentNode.removeChild(tag); };
     }
 
     function useRowConfig(ctx) {
@@ -218,9 +234,23 @@ window.__ModuleLoader__.load({
       if (diff <= 0) return t('resetting');
       const mins = Math.round(diff / 60000);
       const hours = Math.round(mins / 60);
-      if (mins < 60) return `${t('resets')} ${mins}m`;
-      if (hours < 48) return `${t('resets')} ${hours}h`;
-      return `${t('resets')} ${Math.round(hours / 24)}d`;
+      if (mins < 60) return `${t('resets')} ${mins}${t('unitMin')}`;
+      if (hours < 48) return `${t('resets')} ${hours}${t('unitHour')}`;
+      return `${t('resets')} ${Math.round(hours / 24)}${t('unitDay')}`;
+    }
+
+    /** Upstream status text; "ok" is spelled only where the row wants a value. */
+    function statusText(meter, t, showOk) {
+      if (meter.status === 'rate-limited') return t('limitReached');
+      if (!meter.status || meter.status === 'ok') return showOk ? t('statusOk') : '';
+      return String(meter.status);
+    }
+
+    function resetDetail(iso, t) {
+      if (!iso) return '';
+      const date = new Date(iso);
+      if (Number.isNaN(date.getTime())) return '';
+      return `${resetText(iso, t)} · ${date.toLocaleString()}`;
     }
 
     /** Compact original terminal-prompt mark; not the OpenCode trademark. */
@@ -241,12 +271,16 @@ window.__ModuleLoader__.load({
         h('div', { className: 'ogl_row-bar' }, h('div', { className: 'ogl_bar' },
           h('div', { className: fillClass(meter), style: { width: `${percent(meter)}%` } }))),
         h('div', { className: 'ogl_row-meta' },
-          [meter.status === 'rate-limited' ? t('limitReached') : null, resetText(meter.resetsAt, t)]
+          [statusText(meter, t, false), resetText(meter.resetsAt, t)]
             .filter(Boolean).join(' · ')),
       );
     }
 
     function Card({ usage, t, onOpenPanel }) {
+      const actionRef = React.useRef(null);
+      // Focus the action, not the container: a dialog keeps its meters readable and
+      // the button is the one thing a keyboard user needs to reach.
+      useEffect(() => { if (actionRef.current !== null) actionRef.current.focus(); }, []);
       return h('div', {
         className: 'ogl_card ogl_card-open',
         role: 'dialog',
@@ -255,7 +289,12 @@ window.__ModuleLoader__.load({
       },
         h('div', { className: 'ogl_card-title' }, h(Mark), t('title')),
         ...METER_KEYS.filter(k => usage[k]).map(k => h(MeterRow, { key: k, meterKey: k, meter: usage[k], t })),
-        h('div', { className: 'ogl_hint' }, t('panelHint')),
+        h('button', {
+          ref: actionRef,
+          type: 'button',
+          className: 'ogl_button ogl_card-action',
+          onClick: (event) => { event.stopPropagation(); onOpenPanel(); },
+        }, t('openPanel')),
       );
     }
 
@@ -265,25 +304,34 @@ window.__ModuleLoader__.load({
       const { usage, error } = useUsage(refreshMs, t);
       const [open, setOpen] = useState(false);
       const rootRef = React.useRef(null);
+      const pillRef = React.useRef(null);
 
       const openPanel = useCallback(() => {
         setOpen(false);
+        // Focus the pill before opening: the panel may take focus itself, and a later
+        // focus() here would pull the user back out of it.
+        if (pillRef.current !== null) pillRef.current.focus();
         try { ctx.sidebarRight.openTab(TAB_KIND); } catch (e) { /* no session context */ }
       }, [ctx]);
+
+      const closeCard = useCallback(() => {
+        setOpen(false);
+        if (pillRef.current !== null) pillRef.current.focus();
+      }, []);
 
       useEffect(() => {
         if (!open) return undefined;
         const onPointerDown = (event) => {
           if (rootRef.current !== null && !rootRef.current.contains(event.target)) setOpen(false);
         };
-        const onKeyDown = (event) => { if (event.key === 'Escape') setOpen(false); };
+        const onKeyDown = (event) => { if (event.key === 'Escape') closeCard(); };
         document.addEventListener('pointerdown', onPointerDown);
         document.addEventListener('keydown', onKeyDown);
         return () => {
           document.removeEventListener('pointerdown', onPointerDown);
           document.removeEventListener('keydown', onKeyDown);
         };
-      }, [open, rootRef]);
+      }, [open, rootRef, closeCard]);
 
       let label;
       if (error !== null) label = t('unavailable');
@@ -301,13 +349,14 @@ window.__ModuleLoader__.load({
         className: 'ogl_anchor',
       },
         h('button', {
+          ref: pillRef,
           type: 'button',
           className: `ogl_pill${error !== null ? ' ogl_pill-critical' : ''}`,
-          'aria-expanded': open,
+          'aria-expanded': open && usage !== null,
           'aria-haspopup': 'dialog',
           'aria-label': error !== null ? `${t('unavailable')}: ${error}` : t('title'),
           title: error !== null ? error : t('openHint'),
-          onClick: () => setOpen(value => !value),
+          onClick: () => { if (usage !== null) setOpen(value => !value); },
         },
           h(Mark),
           h('span', { className: 'ogl_label' }, label),
@@ -335,8 +384,7 @@ window.__ModuleLoader__.load({
                 h('div', { className: 'ogl_row-bar' }, h('div', { className: 'ogl_bar' },
                   h('div', { className: fillClass(meter), style: { width: `${percent(meter)}%` } }))),
                 h('div', { className: 'ogl_row-meta' },
-                  [meter.status === 'rate-limited' ? t('limitReached') : (meter.status || 'ok'),
-                    meter.resetsAt ? `${resetText(meter.resetsAt, t)} · ${new Date(meter.resetsAt).toLocaleString()}` : null]
+                  [statusText(meter, t, true), resetDetail(meter.resetsAt, t)]
                     .filter(Boolean).join(' · ')),
               );
             }),
@@ -356,7 +404,7 @@ window.__ModuleLoader__.load({
     return {
       inject: ['slots', 'locale', 'configForms', 'sidebarRight', 'sidebarRightTabs'],
       apply(ctx) {
-        ensureStyles();
+        ctx.effect(() => ensureStyles(), 'opencode-go-limits: stylesheet');
 
         const locale = ctx.locale;
         let t = (key) => key;

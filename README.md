@@ -7,11 +7,11 @@ the 5-hour, weekly, and monthly limits.
 
 - A pill in the composer dock, styled like the built-in token and cache-hit pills:
   `>_ 5h 3% · 7d 1% · 30d 0%`.
-- Clicking the pill opens a dialog with a bar per window, its percentage, the
+- Clicking the pill opens a card with a bar per window, its percentage, the
   limit status, and when it resets.
-- Clicking the dialog opens the full panel in the right sidebar: exact reset
-  times, last refresh, refresh interval, the endpoint, the credential name, and a
-  Refresh button.
+- The card's button (or Enter on it) opens the full panel in the right sidebar:
+  exact reset times, last refresh, refresh interval, the endpoint, the credential
+  name, and a Refresh button. Escape closes the card and returns focus to the pill.
 
 ## Requirements
 
@@ -53,7 +53,7 @@ widget through `/plugins/opencode-go-limits/usage` on the DSH host.
 | File | Role |
 | --- | --- |
 | `index.js` | Host half: `Config` schema, credential resolution, usage route |
-| `client.js` | Client half: pill, dialog, sidebar panel |
+| `client.js` | Client half: pill, card, sidebar panel |
 | `cordis.patch.yml` | Bundle row and its default config |
 | `locale/*.json` | English and Russian metadata |
 | `docs/DETAIL.md` | Plugin detail page |
@@ -64,6 +64,6 @@ widget through `/plugins/opencode-go-limits/usage` on the DSH host.
 - The OpenCode API reports percentages, not dollar amounts.
 - 401 means the key is invalid, 403 means the workspace has no active Go
   subscription, 409 means no credential was found under the configured name.
-- The client half resolves `@deepseek-ai/schemastery` and
-  `@deepseek-ai/dsh-credentials` from the running DSH installation, so the bundle
-  declares no dependencies.
+- The Host half resolves `@deepseek-ai/schemastery`, `@deepseek-ai/dsh-credentials` and
+  `@deepseek-ai/cosmokit` from the running DSH installation, so the bundle declares no
+  dependencies.
