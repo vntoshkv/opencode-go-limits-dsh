@@ -13,6 +13,7 @@ window.__ModuleLoader__.load({
     const STYLE_ID = '@local/opencode-go-limits-dsh/styles';
     const DEFAULT_REFRESH_MS = 5 * 60 * 1000;
     const RETRY_MS = 15000;
+    const RETRY_MAX_MS = 120000;
 
     const SHORT = { rolling: '5h', weekly: '7d', monthly: '30d' };
     const METER_KEYS = ['rolling', 'weekly', 'monthly'];
@@ -121,6 +122,20 @@ window.__ModuleLoader__.load({
       return value;
     }
 
+    /** A route failure that knows whether waiting helps: 5xx and 429 are transient. */
+    class UsageError extends Error {
+      constructor(message, retryable) {
+        super(message);
+        this.name = 'UsageError';
+        this.retryable = retryable;
+      }
+    }
+
+    /** Back off 15s, 30s, 60s, 120s — never past the configured poll interval. */
+    function retryDelay(attempt, refreshMs) {
+      return Math.max(RETRY_MS, Math.min(RETRY_MS * 2 ** Math.min(attempt, 8), RETRY_MAX_MS, refreshMs));
+    }
+
     function useUsage(refreshMs) {
       const [usage, setUsage] = useState(null);
       const [error, setError] = useState(null);
@@ -129,28 +144,45 @@ window.__ModuleLoader__.load({
 
       useEffect(() => {
         let cancelled = false;
-        let retry;
+        let timer;
+        let attempt = 0;
+
+        // One timer at a time: the next poll is scheduled only after the current
+        // one settles, so a failing route can never grow a second polling chain.
         const load = async () => {
+          if (cancelled) return;
+          let delay = refreshMs;
           try {
             const res = await fetch(ROUTE_PATH, { headers: { accept: 'application/json' } });
             const json = await res.json().catch(() => null);
-            if (!res.ok) throw new Error((json && json.error) || `HTTP ${res.status}`);
-            if (!cancelled) {
-              setUsage((json && json.usage) || null);
-              setError(null);
-              setUpdatedAt(new Date());
+            if (!res.ok) {
+              throw new UsageError(
+                (json && json.error) || `HTTP ${res.status}`,
+                res.status >= 500 || res.status === 429,
+              );
             }
+            if (cancelled) return;
+            setUsage((json && json.usage) || null);
+            setError(null);
+            setUpdatedAt(new Date());
+            attempt = 0;
           } catch (e) {
             if (cancelled) return;
             setError(String((e && e.message) || e));
-            // The route disappears while the bundle is reinstalled: retry soon
-            // instead of leaving the widget broken until the next interval.
-            retry = setTimeout(load, RETRY_MS);
+            // 401, 403, 409 and other client errors are not transient: wait for the
+            // next scheduled poll instead of retrying every 15 seconds.
+            if (e && e.retryable === false) {
+              attempt = 0;
+            } else {
+              delay = retryDelay(attempt, refreshMs);
+              attempt += 1;
+            }
           }
+          if (!cancelled) timer = setTimeout(load, delay);
         };
+
         load();
-        const timer = setInterval(load, refreshMs);
-        return () => { cancelled = true; clearInterval(timer); clearTimeout(retry); };
+        return () => { cancelled = true; clearTimeout(timer); };
       }, [refreshMs, nonce]);
 
       const refresh = useCallback(() => setNonce(n => n + 1), []);
