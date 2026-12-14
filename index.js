@@ -51,12 +51,10 @@ export const inject = ['webServer', 'credentials']
 export const Config = z.object({
   endpoint: z.string().default(DEFAULT_ENDPOINT),
   apiKeyEnv: z.string().role('credential-ref').default(DEFAULT_CREDENTIAL),
-  apiKey: z.string().role('secret').default(''),
   refreshSeconds: z.number().step(1).min(30).default(300),
 })
 
 async function resolveApiKey(ctx, config) {
-  if (typeof config.apiKey === 'string' && config.apiKey.trim() !== '') return config.apiKey.trim()
   const name = typeof config.apiKeyEnv === 'string' ? config.apiKeyEnv.trim() : ''
   if (name === '') return undefined
   const hit = await ctx.credentials.resolve(credentialRef(name))
@@ -85,7 +83,7 @@ export function apply(ctx, config) {
     }
     if (apiKey === undefined) {
       sendJson(res, 409, {
-        error: `no API key: set ${config.apiKeyEnv || DEFAULT_CREDENTIAL} as a DSH credential or enter one in the plugin settings`,
+        error: `no API key: set ${config.apiKeyEnv || DEFAULT_CREDENTIAL} as a DSH credential`,
       })
       return
     }

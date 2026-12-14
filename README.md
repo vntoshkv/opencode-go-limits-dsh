@@ -29,14 +29,17 @@ the 5-hour, weekly, and monthly limits.
 
 ## Configure the key
 
-The key never lives in this repository. The Host half resolves it from a DSH
-credential, by default `OPENCODE_GO_API_KEY` — the same name the `opencode-go`
-model provider uses, so an existing setup needs no extra step.
+The key never lives in this repository or in the plugin configuration. The Host half
+resolves it from a DSH credential, by default `OPENCODE_GO_API_KEY` — the same name the
+`opencode-go` model provider uses, so an existing setup needs no extra step.
 
-If your key is stored under another name:
+If your key is stored under another name, keep it in the DSH credential store under
+that name and point the row at it: **Plugins → OpenCode Go limits → Configure**, then
+set **API key credential** to that name.
 
-- **Plugins → OpenCode Go limits → Configure** and change **API key credential**, or
-- paste a key into **API key** to override the credential.
+A row config is persisted in the profile patch as plain text, so a key pasted into the
+configuration would land on disk and in profile backups. Secrets belong in the
+credential store.
 
 The key is read on the Host and never sent to the browser. Usage data reaches the
 widget through `/plugins/opencode-go-limits/usage` on the DSH host.
