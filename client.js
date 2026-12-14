@@ -83,6 +83,7 @@ window.__ModuleLoader__.load({
 .ogl_bar-fill-critical{background:#d64545;opacity:1}
 .ogl_card-open{pointer-events:auto;cursor:pointer}
 .ogl_card-open:hover{border-color:var(--dsw-alias-border-l3)}
+.ogl_card:focus-visible{outline:2px solid var(--dsw-alias-border-l3);outline-offset:2px}
 .ogl_hint{margin-top:6px;color:var(--dsw-alias-label-caption);font-size:11px}
 .ogl_panel{padding:14px 16px;color:var(--dsw-alias-label-primary);font-size:12px;line-height:18px;font-variant-numeric:tabular-nums;overflow-y:auto}
 .ogl_panel-head{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-weight:600;font-size:13px}
@@ -198,12 +199,25 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function Card({ usage, t, onOpenPanel }) {
+    function Card({ usage, t, onOpenPanel, onClose }) {
+      const ref = React.useRef(null);
+      useEffect(() => { if (ref.current !== null) ref.current.focus(); }, []);
       return h('div', {
+        ref,
         className: 'ogl_card ogl_card-open',
-        role: 'dialog',
-        'aria-label': t('title'),
+        role: 'button',
+        tabIndex: 0,
+        'aria-label': t('panelHint'),
         onClick: onOpenPanel,
+        onKeyDown: (event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            onOpenPanel();
+          } else if (event.key === 'Escape') {
+            event.preventDefault();
+            onClose();
+          }
+        },
       },
         h('div', { className: 'ogl_card-title' }, h(Mark), t('title')),
         ...METER_KEYS.filter(k => usage[k]).map(k => h(MeterRow, { key: k, meterKey: k, meter: usage[k], t })),
@@ -217,25 +231,31 @@ window.__ModuleLoader__.load({
       const { usage, error } = useUsage(refreshMs);
       const [open, setOpen] = useState(false);
       const rootRef = React.useRef(null);
+      const pillRef = React.useRef(null);
 
       const openPanel = useCallback(() => {
         setOpen(false);
         try { ctx.sidebarRight.openTab(TAB_KIND); } catch (e) { /* no session context */ }
       }, [ctx]);
 
+      const closeCard = useCallback(() => {
+        setOpen(false);
+        if (pillRef.current !== null) pillRef.current.focus();
+      }, []);
+
       useEffect(() => {
         if (!open) return undefined;
         const onPointerDown = (event) => {
           if (rootRef.current !== null && !rootRef.current.contains(event.target)) setOpen(false);
         };
-        const onKeyDown = (event) => { if (event.key === 'Escape') setOpen(false); };
+        const onKeyDown = (event) => { if (event.key === 'Escape') closeCard(); };
         document.addEventListener('pointerdown', onPointerDown);
         document.addEventListener('keydown', onKeyDown);
         return () => {
           document.removeEventListener('pointerdown', onPointerDown);
           document.removeEventListener('keydown', onKeyDown);
         };
-      }, [open, rootRef]);
+      }, [open, rootRef, closeCard]);
 
       let label;
       if (error !== null) label = t('unavailable');
@@ -253,18 +273,19 @@ window.__ModuleLoader__.load({
         className: 'ogl_anchor',
       },
         h('button', {
+          ref: pillRef,
           type: 'button',
           className: `ogl_pill${error !== null ? ' ogl_pill-critical' : ''}`,
-          'aria-expanded': open,
+          'aria-expanded': open && usage !== null,
           'aria-haspopup': 'dialog',
           'aria-label': error !== null ? `${t('unavailable')}: ${error}` : t('title'),
           title: error !== null ? error : t('openHint'),
-          onClick: () => setOpen(value => !value),
+          onClick: () => { if (usage !== null) setOpen(value => !value); },
         },
           h(Mark),
           h('span', { className: 'ogl_label' }, label),
         ),
-        open && usage !== null ? h(Card, { usage, t, onOpenPanel: openPanel }) : null,
+        open && usage !== null ? h(Card, { usage, t, onOpenPanel: openPanel, onClose: closeCard }) : null,
       );
     }
 
