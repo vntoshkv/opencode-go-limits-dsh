@@ -1,5 +1,25 @@
+# dependencies
 node_modules/
-.DS_Store
-*.log
+
+# secrets and local config
 .env
 .env.*
+!.env.example
+*.pem
+*.key
+
+# build output and caches
+dist/
+build/
+coverage/
+.cache/
+
+# logs
+*.log
+
+# editor and OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
