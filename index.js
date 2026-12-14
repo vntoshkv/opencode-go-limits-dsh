@@ -55,7 +55,7 @@ export const Config = z.object({
   endpoint: z.string().default(DEFAULT_ENDPOINT),
   apiKeyEnv: z.string().role('credential-ref').default(DEFAULT_CREDENTIAL),
   apiKey: z.string().role('secret').default(''),
-  refreshSeconds: z.number().step(1).min(30).max(86400).default(300),
+  refreshSeconds: z.number().step(1).min(30).default(300),
 })
 
 async function resolveApiKey(ctx, config) {
