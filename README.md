@@ -57,6 +57,6 @@ widget through `/plugins/opencode-go-limits/usage` on the DSH host.
 - The OpenCode API reports percentages, not dollar amounts.
 - 401 means the key is invalid, 403 means the workspace has no active Go
   subscription, 409 means no credential was found under the configured name.
-- The client half resolves `@deepseek-ai/schemastery` and
+- The Host half resolves `@deepseek-ai/schemastery` and
   `@deepseek-ai/dsh-credentials` from the running DSH installation, so the bundle
   declares no dependencies.

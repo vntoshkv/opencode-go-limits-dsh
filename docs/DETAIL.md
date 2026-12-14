@@ -10,8 +10,8 @@ A compact line in the composer dock:
 >_   5h: 3%   7d: 1%   30d: 0%
 ```
 
-- **Hover** previews a card with a bar per window, its percentage, the limit status, and when it resets.
-- **Click** opens that card as a dialog, the same way the composer's token and cache pills open theirs. Clicking anywhere in the dialog opens the full panel in the right sidebar.
+- **Click** the pill to open a card with a bar per window, its percentage, the limit status, and when it resets.
+- **Click** the card, or press Enter on it, to open the full panel in the right sidebar; Escape closes the card and returns focus to the pill.
 - The panel is also available from the sidebar's add-tab menu as "OpenCode Go limits".
 
 ## The panel
