@@ -12,6 +12,8 @@ window.__ModuleLoader__.load({
     const NS = 'opencode-go-limits';
     const STYLE_ID = '@local/opencode-go-limits-dsh/styles';
     const DEFAULT_REFRESH_MS = 5 * 60 * 1000;
+    const MIN_REFRESH_MS = 30000;
+    const MAX_REFRESH_MS = 86400000;
     const RETRY_MS = 15000;
     const RETRY_MAX_MS = 120000;
     const CLIENT_TIMEOUT_MS = 20000;
@@ -137,6 +139,13 @@ window.__ModuleLoader__.load({
       return Math.max(RETRY_MS, Math.min(RETRY_MS * 2 ** Math.min(attempt, 8), RETRY_MAX_MS, refreshMs));
     }
 
+    /** A timer delay above 2^31-1 ms becomes 0 ms, so clamp it before scheduling. */
+    function refreshInterval(config) {
+      const seconds = config ? Number(config.refreshSeconds) : NaN;
+      const ms = Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : DEFAULT_REFRESH_MS;
+      return Math.min(Math.max(ms, MIN_REFRESH_MS), MAX_REFRESH_MS);
+    }
+
     function useUsage(refreshMs) {
       const [usage, setUsage] = useState(null);
       const [error, setError] = useState(null);
@@ -258,7 +267,7 @@ window.__ModuleLoader__.load({
 
     function Widget({ ctx, t }) {
       const config = useRowConfig(ctx);
-      const refreshMs = ((config && config.refreshSeconds) || 0) * 1000 || DEFAULT_REFRESH_MS;
+      const refreshMs = refreshInterval(config);
       const { usage, error } = useUsage(refreshMs);
       const [open, setOpen] = useState(false);
       const rootRef = React.useRef(null);
@@ -315,7 +324,7 @@ window.__ModuleLoader__.load({
 
     function Panel({ ctx, t }) {
       const config = useRowConfig(ctx);
-      const refreshMs = ((config && config.refreshSeconds) || 0) * 1000 || DEFAULT_REFRESH_MS;
+      const refreshMs = refreshInterval(config);
       const { usage, error, updatedAt, refresh } = useUsage(refreshMs);
 
       return h('div', { className: 'ogl_panel' },
