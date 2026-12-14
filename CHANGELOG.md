@@ -10,17 +10,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
-- Polling no longer multiplies on failure: one retry timer with backoff
-  (15s → 30s → 60s → 120s up to the refresh interval). 401, 403 and 409 wait for the
-  next scheduled poll instead of retrying every 15 seconds.
-- The usage request is bounded: a 10-second timeout on the Host answers 504 and the
-  client aborts on teardown, so a stalled upstream no longer leaves permanent requests.
+- Polling no longer multiplies on failure. One timer schedules the next poll only
+  after the current one settles, and every failure backs off 15s → 30s → 60s → 120s,
+  so a credential saved while the widget shows an error recovers within seconds while
+  a persistent failure stops the old 15-second hammering.
+- The usage request is bounded. The Host gives the upstream call a 10-second timeout
+  and answers 504 when it expires; the client aborts on teardown and reports a
+  localized "timeout" instead of the browser's abort text.
 - The row configuration is read by its Loader entry id, so `refreshSeconds` and
-  `apiKeyEnv` from Configure reach the widget and the panel.
-- Concurrent polls share one upstream request and a short cache, so the widget and the
-  sidebar panel no longer double the calls to OpenCode.
-- The refresh interval is capped at one day and clamped in the client, so a large value
-  can no longer turn the timer into a busy loop.
+  `apiKeyEnv` from Configure reach the widget and the panel for the first time.
+- Concurrent polls share one upstream request, and a successful payload is cached for
+  `min(30, refreshSeconds / 3)` seconds. The cache and any pending request are keyed by
+  the credential and endpoint that produced them, so a rotated key is never answered
+  from the old data, and a manual Refresh (`?force=1`) bypasses the cache.
+- The client clamps the poll interval to 30s–24h, so a value above the timer limit can
+  no longer turn "refresh rarely" into a busy loop. A saved value above the clamp keeps
+  activating instead of failing schema validation.
 
 ### Changed
 
@@ -28,9 +33,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   until the form loads, instead of hard-coded defaults.
 - The plugin stylesheet is created and disposed with the plugin, and a reinstall with
   edited CSS applies without a hard page reload.
-- The limits card is reachable from the keyboard; Escape returns focus to the pill, and
+- The limits card stays a labelled dialog with its meters readable to assistive
+  technology and gains an "open the panel" button. The card is focused on open, Enter
+  opens the panel, Escape closes the card and returns focus to the pill, and
   `aria-expanded` is only set when a card is shown.
-- Meter statuses and reset units come from the locale dictionary instead of raw English.
+- Meter statuses and reset units come from the locale dictionary instead of raw
+  English, and an unparsable reset timestamp is skipped instead of rendering
+  "Invalid Date".
 
 ### Removed
 
