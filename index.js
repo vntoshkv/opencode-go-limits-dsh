@@ -121,6 +121,8 @@ export function apply(ctx, config) {
   // adds another client: share one upstream request and reuse a fresh result.
   let cached = null
   let inFlight = null
+  let inFlightKey = null
+  let inFlightEndpoint = null
 
   const handler = async (req, res) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -143,28 +145,33 @@ export function apply(ctx, config) {
     // The cached payload belongs to one credential and endpoint: a rotated key must
     // not be answered with numbers fetched under the previous one.
     const endpoint = config.endpoint || DEFAULT_ENDPOINT
+    // A manual refresh bypasses the short cache.
+    const force = typeof req.url === 'string' && req.url.includes('force=1')
     const ttl = cacheTtlMs(config)
-    if (cached !== null && cached.key === apiKey && cached.endpoint === endpoint && Date.now() - cached.at < ttl) {
+    if (!force && cached !== null && cached.key === apiKey && cached.endpoint === endpoint && Date.now() - cached.at < ttl) {
       sendResult(res, cached)
       return
     }
-    if (inFlight === null) {
-      inFlight = fetchUsage(endpoint, apiKey)
-        .then((result) => {
-          if (result.status === 200) cached = { ...result, at: Date.now(), key: apiKey, endpoint }
-          return result
-        })
-        .finally(() => { inFlight = null })
-    }
     let result
-    try {
+    if (inFlight !== null && inFlightKey === apiKey && inFlightEndpoint === endpoint) {
       result = await inFlight
-    } catch (error) {
-      result = {
-        status: 502,
-        body: JSON.stringify({ error: `usage request failed: ${(error && error.message) || error}` }),
-        contentType: 'application/json; charset=utf-8',
-      }
+    } else {
+      const pending = fetchUsage(endpoint, apiKey)
+        .then((outcome) => {
+          if (outcome.status === 200) cached = { ...outcome, at: Date.now(), key: apiKey, endpoint }
+          return outcome
+        })
+        .finally(() => {
+          if (inFlight === pending) {
+            inFlight = null
+            inFlightKey = null
+            inFlightEndpoint = null
+          }
+        })
+      inFlight = pending
+      inFlightKey = apiKey
+      inFlightEndpoint = endpoint
+      result = await pending
     }
     sendResult(res, result)
   }

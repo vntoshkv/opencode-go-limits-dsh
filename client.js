@@ -144,6 +144,7 @@ window.__ModuleLoader__.load({
       const [error, setError] = useState(null);
       const [updatedAt, setUpdatedAt] = useState(null);
       const [nonce, setNonce] = useState(0);
+      const forceRef = React.useRef(false);
 
       useEffect(() => {
         let cancelled = false;
@@ -157,9 +158,11 @@ window.__ModuleLoader__.load({
           if (cancelled) return;
           controller = new AbortController();
           const timeout = setTimeout(() => controller.abort(), CLIENT_TIMEOUT_MS);
+          const force = forceRef.current;
+          forceRef.current = false;
           let delay = refreshMs;
           try {
-            const res = await fetch(ROUTE_PATH, {
+            const res = await fetch(force ? `${ROUTE_PATH}?force=1` : ROUTE_PATH, {
               headers: { accept: 'application/json' },
               signal: controller.signal,
             });
@@ -192,7 +195,10 @@ window.__ModuleLoader__.load({
         };
       }, [refreshMs, nonce]);
 
-      const refresh = useCallback(() => setNonce(n => n + 1), []);
+      const refresh = useCallback(() => {
+        forceRef.current = true;
+        setNonce(n => n + 1);
+      }, []);
       return { usage, error, updatedAt, refresh };
     }
 
