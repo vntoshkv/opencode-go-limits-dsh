@@ -45,6 +45,9 @@ const credentialRef = credentialsModule.credentialRef || ((name) => name)
 const DEFAULT_ENDPOINT = 'https://opencode.ai/inference/go/v1/usage'
 const DEFAULT_CREDENTIAL = 'OPENCODE_GO_API_KEY'
 const ROUTE_PATH = '/plugins/opencode-go-limits/usage'
+const REQUEST_TIMEOUT_MS = 10000
+const CACHE_TTL_MS = 30000
+const MIN_CACHE_TTL_MS = 5000
 
 export const inject = ['webServer', 'credentials']
 
@@ -68,7 +71,57 @@ function sendJson(res, statusCode, payload) {
   res.end(JSON.stringify(payload))
 }
 
+/** Cache a successful payload briefly, never longer than a third of the poll interval. */
+function cacheTtlMs(config) {
+  const seconds = Number(config && config.refreshSeconds)
+  const thirdInterval = Number.isFinite(seconds) && seconds > 0 ? (seconds * 1000) / 3 : CACHE_TTL_MS
+  return Math.max(MIN_CACHE_TTL_MS, Math.min(CACHE_TTL_MS, thirdInterval))
+}
+
+/** One upstream request with its own deadline; never throws. */
+async function fetchUsage(endpoint, apiKey) {
+  const controller = new AbortController()
+  let timedOut = false
+  const timeout = setTimeout(() => { timedOut = true; controller.abort() }, REQUEST_TIMEOUT_MS)
+  try {
+    const upstream = await fetch(endpoint, {
+      headers: { Authorization: `Bearer ${apiKey}` },
+      signal: controller.signal,
+    })
+    return {
+      status: upstream.status,
+      body: await upstream.text(),
+      contentType: upstream.headers.get('content-type') || 'application/json; charset=utf-8',
+    }
+  } catch (error) {
+    return {
+      status: timedOut ? 504 : 502,
+      body: JSON.stringify({
+        error: timedOut ? 'usage request timed out' : `usage request failed: ${(error && error.message) || error}`,
+      }),
+      contentType: 'application/json; charset=utf-8',
+    }
+  } finally {
+    clearTimeout(timeout)
+  }
+}
+
+function sendResult(res, result) {
+  if (res.destroyed || res.writableEnded) return
+  res.statusCode = result.status
+  res.setHeader('content-type', result.contentType)
+  res.setHeader('cache-control', 'no-store')
+  res.end(result.body)
+}
+
 export function apply(ctx, config) {
+  // The widget and the sidebar panel poll independently, and every open window
+  // adds another client: share one upstream request and reuse a fresh result.
+  let cached = null
+  let inFlight = null
+  let inFlightKey = null
+  let inFlightEndpoint = null
+
   const handler = async (req, res) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       sendJson(res, 405, { error: 'method not allowed' })
@@ -87,20 +140,38 @@ export function apply(ctx, config) {
       })
       return
     }
-    let upstream
-    try {
-      upstream = await fetch(config.endpoint || DEFAULT_ENDPOINT, {
-        headers: { Authorization: `Bearer ${apiKey}` },
-      })
-    } catch (error) {
-      sendJson(res, 502, { error: `usage request failed: ${(error && error.message) || error}` })
+    // The cached payload belongs to one credential and endpoint: a rotated key must
+    // not be answered with numbers fetched under the previous one.
+    const endpoint = config.endpoint || DEFAULT_ENDPOINT
+    // A manual refresh bypasses the short cache.
+    const force = typeof req.url === 'string' && req.url.includes('force=1')
+    const ttl = cacheTtlMs(config)
+    if (!force && cached !== null && cached.key === apiKey && cached.endpoint === endpoint && Date.now() - cached.at < ttl) {
+      sendResult(res, cached)
       return
     }
-    const body = await upstream.text()
-    res.statusCode = upstream.status
-    res.setHeader('content-type', upstream.headers.get('content-type') || 'application/json; charset=utf-8')
-    res.setHeader('cache-control', 'no-store')
-    res.end(body)
+    let result
+    if (inFlight !== null && inFlightKey === apiKey && inFlightEndpoint === endpoint) {
+      result = await inFlight
+    } else {
+      const pending = fetchUsage(endpoint, apiKey)
+        .then((outcome) => {
+          if (outcome.status === 200) cached = { ...outcome, at: Date.now(), key: apiKey, endpoint }
+          return outcome
+        })
+        .finally(() => {
+          if (inFlight === pending) {
+            inFlight = null
+            inFlightKey = null
+            inFlightEndpoint = null
+          }
+        })
+      inFlight = pending
+      inFlightKey = apiKey
+      inFlightEndpoint = endpoint
+      result = await pending
+    }
+    sendResult(res, result)
   }
 
   return ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: ROUTE_PATH, handler }))
