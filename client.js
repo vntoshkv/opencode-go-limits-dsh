@@ -12,7 +12,11 @@ window.__ModuleLoader__.load({
     const NS = 'opencode-go-limits';
     const STYLE_ID = '@local/opencode-go-limits-dsh/styles';
     const DEFAULT_REFRESH_MS = 5 * 60 * 1000;
+    const MIN_REFRESH_MS = 30000;
+    const MAX_REFRESH_MS = 86400000;
     const RETRY_MS = 15000;
+    const RETRY_MAX_MS = 120000;
+    const CLIENT_TIMEOUT_MS = 20000;
 
     const SHORT = { rolling: '5h', weekly: '7d', monthly: '30d' };
     const METER_KEYS = ['rolling', 'weekly', 'monthly'];
@@ -33,6 +37,7 @@ window.__ModuleLoader__.load({
         every: 'refresh every',
         unavailable: 'Go limits unavailable',
         loading: 'Loading…',
+        timedOut: 'timeout',
         openHint: 'Click for details',
         panelHint: 'Click to open the panel →',
         guideHint: 'Usage for the OpenCode Go plan',
@@ -52,6 +57,7 @@ window.__ModuleLoader__.load({
         every: 'обновление каждые',
         unavailable: 'Лимиты Go недоступны',
         loading: 'Загрузка…',
+        timedOut: 'таймаут',
         openHint: 'Нажмите, чтобы посмотреть детали',
         panelHint: 'Нажмите, чтобы открыть панель →',
         guideHint: 'Расход лимитов подписки OpenCode Go',
@@ -121,39 +127,78 @@ window.__ModuleLoader__.load({
       return value;
     }
 
-    function useUsage(refreshMs) {
+    /** Back off 15s, 30s, 60s, 120s — never past the configured poll interval. */
+    function retryDelay(attempt, refreshMs) {
+      return Math.max(RETRY_MS, Math.min(RETRY_MS * 2 ** Math.min(attempt, 8), RETRY_MAX_MS, refreshMs));
+    }
+
+    /** A timer delay above 2^31-1 ms becomes 0 ms, so clamp it before scheduling. */
+    function refreshInterval(config) {
+      const seconds = config ? Number(config.refreshSeconds) : NaN;
+      const ms = Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : DEFAULT_REFRESH_MS;
+      return Math.min(Math.max(ms, MIN_REFRESH_MS), MAX_REFRESH_MS);
+    }
+
+    function useUsage(refreshMs, t) {
       const [usage, setUsage] = useState(null);
       const [error, setError] = useState(null);
       const [updatedAt, setUpdatedAt] = useState(null);
       const [nonce, setNonce] = useState(0);
+      const forceRef = React.useRef(false);
 
       useEffect(() => {
         let cancelled = false;
-        let retry;
+        let timer;
+        let controller;
+        let attempt = 0;
+
+        // One timer at a time: the next poll is scheduled only after the current
+        // one settles, so a failing route can never grow a second polling chain.
         const load = async () => {
+          if (cancelled) return;
+          controller = new AbortController();
+          const timeout = setTimeout(() => controller.abort(), CLIENT_TIMEOUT_MS);
+          const force = forceRef.current;
+          forceRef.current = false;
+          let delay = refreshMs;
           try {
-            const res = await fetch(ROUTE_PATH, { headers: { accept: 'application/json' } });
+            const res = await fetch(force ? `${ROUTE_PATH}?force=1` : ROUTE_PATH, {
+              headers: { accept: 'application/json' },
+              signal: controller.signal,
+            });
             const json = await res.json().catch(() => null);
             if (!res.ok) throw new Error((json && json.error) || `HTTP ${res.status}`);
-            if (!cancelled) {
-              setUsage((json && json.usage) || null);
-              setError(null);
-              setUpdatedAt(new Date());
-            }
+            if (cancelled) return;
+            setUsage((json && json.usage) || null);
+            setError(null);
+            setUpdatedAt(new Date());
+            attempt = 0;
           } catch (e) {
             if (cancelled) return;
-            setError(String((e && e.message) || e));
-            // The route disappears while the bundle is reinstalled: retry soon
-            // instead of leaving the widget broken until the next interval.
-            retry = setTimeout(load, RETRY_MS);
+            setError(e && e.name === 'AbortError' ? t('timedOut') : String((e && e.message) || e));
+            // Back off on every failure: a missing credential or a route that is
+            // briefly absent recovers within seconds, and the growing delay stops
+            // the "retry every 15 seconds forever" behaviour for a persistent one.
+            delay = retryDelay(attempt, refreshMs);
+            attempt += 1;
+          } finally {
+            clearTimeout(timeout);
           }
+          if (!cancelled) timer = setTimeout(load, delay);
         };
+
         load();
-        const timer = setInterval(load, refreshMs);
-        return () => { cancelled = true; clearInterval(timer); clearTimeout(retry); };
+        return () => {
+          cancelled = true;
+          clearTimeout(timer);
+          if (controller) controller.abort();
+        };
       }, [refreshMs, nonce]);
 
-      const refresh = useCallback(() => setNonce(n => n + 1), []);
+      const refresh = useCallback(() => {
+        forceRef.current = true;
+        setNonce(n => n + 1);
+      }, []);
       return { usage, error, updatedAt, refresh };
     }
 
@@ -213,8 +258,8 @@ window.__ModuleLoader__.load({
 
     function Widget({ ctx, t }) {
       const config = useRowConfig(ctx);
-      const refreshMs = ((config && config.refreshSeconds) || 0) * 1000 || DEFAULT_REFRESH_MS;
-      const { usage, error } = useUsage(refreshMs);
+      const refreshMs = refreshInterval(config);
+      const { usage, error } = useUsage(refreshMs, t);
       const [open, setOpen] = useState(false);
       const rootRef = React.useRef(null);
 
@@ -270,8 +315,8 @@ window.__ModuleLoader__.load({
 
     function Panel({ ctx, t }) {
       const config = useRowConfig(ctx);
-      const refreshMs = ((config && config.refreshSeconds) || 0) * 1000 || DEFAULT_REFRESH_MS;
-      const { usage, error, updatedAt, refresh } = useUsage(refreshMs);
+      const refreshMs = refreshInterval(config);
+      const { usage, error, updatedAt, refresh } = useUsage(refreshMs, t);
 
       return h('div', { className: 'ogl_panel' },
         h('div', { className: 'ogl_panel-head' }, h(Mark), t('title')),
