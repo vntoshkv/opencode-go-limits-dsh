@@ -96,14 +96,21 @@ window.__ModuleLoader__.load({
 .ogl_error{color:#d64545}
 `;
 
+    /** Insert or refresh the plugin stylesheet, returning the disposer that removes it. */
     function ensureStyles() {
-      if (typeof document === 'undefined') return;
-      if (document.querySelector(`style[data-plugin-css="${STYLE_ID}"]`) !== null) return;
-      const tag = document.createElement('style');
-      tag.dataset.plugin = '@local/opencode-go-limits-dsh';
-      tag.dataset.pluginCss = STYLE_ID;
-      tag.textContent = STYLES;
-      document.head.appendChild(tag);
+      if (typeof document === 'undefined') return () => {};
+      const selector = `style[data-plugin-css="${STYLE_ID}"]`;
+      let tag = document.querySelector(selector);
+      if (tag === null) {
+        tag = document.createElement('style');
+        tag.dataset.plugin = '@local/opencode-go-limits-dsh';
+        tag.dataset.pluginCss = STYLE_ID;
+        document.head.appendChild(tag);
+      }
+      // A reinstall can carry edited CSS: refresh the text instead of keeping the
+      // stale tag that the guard would otherwise preserve forever.
+      if (tag.textContent !== STYLES) tag.textContent = STYLES;
+      return () => { if (tag !== null && tag.parentNode !== null) tag.parentNode.removeChild(tag); };
     }
 
     function useRowConfig(ctx) {
@@ -329,7 +336,7 @@ window.__ModuleLoader__.load({
     return {
       inject: ['slots', 'locale', 'configForms', 'sidebarRight', 'sidebarRightTabs'],
       apply(ctx) {
-        ensureStyles();
+        ctx.effect(() => ensureStyles(), 'opencode-go-limits: stylesheet');
 
         const locale = ctx.locale;
         let t = (key) => key;
