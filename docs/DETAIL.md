@@ -22,7 +22,11 @@ The sidebar panel shows one row per window with a bar, status, exact reset time,
 
 Nothing to enter in the common case: the plugin resolves the API key from the DSH credential that the `opencode-go` model provider uses, `OPENCODE_GO_API_KEY`.
 
-If your key lives under a different name, open **Plugins → OpenCode Go limits → Configure** and change **API key credential** to that name, or paste a key into **API key** to override it.
+If your key lives under a different name, keep it in the DSH credential store under that name and open **Plugins → OpenCode Go limits → Configure** to set **API key credential** to it.
+
+Never put a key into the plugin configuration itself: the row config is written to the profile patch as plain text, so secrets belong in the credential store.
+
+If an earlier version stored a key in the row config, delete that `apiKey` line from the profile's `cordis.patch.yml` and rotate the key; this release no longer reads the field.
 
 The Host half calls `https://opencode.ai/inference/go/v1/usage` with `Authorization: Bearer <key>` and serves the result to the browser over `/plugins/opencode-go-limits/usage`. The key never reaches the browser.
 

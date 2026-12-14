@@ -3,5 +3,4 @@
       name: '@local/opencode-go-limits-dsh'
       config:
         endpoint: 'https://opencode.ai/inference/go/v1/usage'
-        apiKey: ''
         refreshSeconds: 300
