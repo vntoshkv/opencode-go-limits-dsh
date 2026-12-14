@@ -14,6 +14,7 @@ window.__ModuleLoader__.load({
     const DEFAULT_REFRESH_MS = 5 * 60 * 1000;
     const RETRY_MS = 15000;
     const RETRY_MAX_MS = 120000;
+    const CLIENT_TIMEOUT_MS = 20000;
 
     const SHORT = { rolling: '5h', weekly: '7d', monthly: '30d' };
     const METER_KEYS = ['rolling', 'weekly', 'monthly'];
@@ -145,15 +146,21 @@ window.__ModuleLoader__.load({
       useEffect(() => {
         let cancelled = false;
         let timer;
+        let controller;
         let attempt = 0;
 
         // One timer at a time: the next poll is scheduled only after the current
         // one settles, so a failing route can never grow a second polling chain.
         const load = async () => {
           if (cancelled) return;
+          controller = new AbortController();
+          const timeout = setTimeout(() => controller.abort(), CLIENT_TIMEOUT_MS);
           let delay = refreshMs;
           try {
-            const res = await fetch(ROUTE_PATH, { headers: { accept: 'application/json' } });
+            const res = await fetch(ROUTE_PATH, {
+              headers: { accept: 'application/json' },
+              signal: controller.signal,
+            });
             const json = await res.json().catch(() => null);
             if (!res.ok) {
               throw new UsageError(
@@ -177,12 +184,18 @@ window.__ModuleLoader__.load({
               delay = retryDelay(attempt, refreshMs);
               attempt += 1;
             }
+          } finally {
+            clearTimeout(timeout);
           }
           if (!cancelled) timer = setTimeout(load, delay);
         };
 
         load();
-        return () => { cancelled = true; clearTimeout(timer); };
+        return () => {
+          cancelled = true;
+          clearTimeout(timer);
+          if (controller) controller.abort();
+        };
       }, [refreshMs, nonce]);
 
       const refresh = useCallback(() => setNonce(n => n + 1), []);

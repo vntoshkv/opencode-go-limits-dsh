@@ -45,6 +45,7 @@ const credentialRef = credentialsModule.credentialRef || ((name) => name)
 const DEFAULT_ENDPOINT = 'https://opencode.ai/inference/go/v1/usage'
 const DEFAULT_CREDENTIAL = 'OPENCODE_GO_API_KEY'
 const ROUTE_PATH = '/plugins/opencode-go-limits/usage'
+const REQUEST_TIMEOUT_MS = 10000
 
 export const inject = ['webServer', 'credentials']
 
@@ -89,14 +90,29 @@ export function apply(ctx, config) {
       })
       return
     }
+    // Bound the upstream call: a stalled endpoint must not keep the route response
+    // open forever, and a browser that went away must not leave a request hanging.
+    const controller = new AbortController()
+    let timedOut = false
+    const timeout = setTimeout(() => { timedOut = true; controller.abort() }, REQUEST_TIMEOUT_MS)
+    const onClose = () => controller.abort()
+    res.on('close', onClose)
     let upstream
     try {
       upstream = await fetch(config.endpoint || DEFAULT_ENDPOINT, {
         headers: { Authorization: `Bearer ${apiKey}` },
+        signal: controller.signal,
       })
     } catch (error) {
-      sendJson(res, 502, { error: `usage request failed: ${(error && error.message) || error}` })
+      if (timedOut && !res.destroyed) {
+        sendJson(res, 504, { error: 'usage request timed out' })
+      } else if (!res.destroyed && !res.writableEnded) {
+        sendJson(res, 502, { error: `usage request failed: ${(error && error.message) || error}` })
+      }
       return
+    } finally {
+      clearTimeout(timeout)
+      res.off('close', onClose)
     }
     const body = await upstream.text()
     res.statusCode = upstream.status
