@@ -27,6 +27,10 @@ window.__ModuleLoader__.load({
         resetting: 'resetting',
         limitReached: 'limit reached',
         updated: 'updated',
+        statusOk: 'ok',
+        unitMin: 'm',
+        unitHour: 'h',
+        unitDay: 'd',
         refresh: 'Refresh',
         endpoint: 'Endpoint',
         credential: 'Credential',
@@ -46,6 +50,10 @@ window.__ModuleLoader__.load({
         resetting: 'сбрасывается',
         limitReached: 'лимит исчерпан',
         updated: 'обновлено',
+        statusOk: 'норма',
+        unitMin: 'м',
+        unitHour: 'ч',
+        unitDay: 'д',
         refresh: 'Обновить',
         endpoint: 'Эндпоинт',
         credential: 'Креденшел',
@@ -178,9 +186,23 @@ window.__ModuleLoader__.load({
       if (diff <= 0) return t('resetting');
       const mins = Math.round(diff / 60000);
       const hours = Math.round(mins / 60);
-      if (mins < 60) return `${t('resets')} ${mins}m`;
-      if (hours < 48) return `${t('resets')} ${hours}h`;
-      return `${t('resets')} ${Math.round(hours / 24)}d`;
+      if (mins < 60) return `${t('resets')} ${mins}${t('unitMin')}`;
+      if (hours < 48) return `${t('resets')} ${hours}${t('unitHour')}`;
+      return `${t('resets')} ${Math.round(hours / 24)}${t('unitDay')}`;
+    }
+
+    /** Upstream status text; "ok" is spelled only where the row wants a value. */
+    function statusText(meter, t, showOk) {
+      if (meter.status === 'rate-limited') return t('limitReached');
+      if (!meter.status || meter.status === 'ok') return showOk ? t('statusOk') : '';
+      return String(meter.status);
+    }
+
+    function resetDetail(iso, t) {
+      if (!iso) return '';
+      const date = new Date(iso);
+      if (Number.isNaN(date.getTime())) return '';
+      return `${resetText(iso, t)} · ${date.toLocaleString()}`;
     }
 
     /** Compact original terminal-prompt mark; not the OpenCode trademark. */
@@ -201,7 +223,7 @@ window.__ModuleLoader__.load({
         h('div', { className: 'ogl_row-bar' }, h('div', { className: 'ogl_bar' },
           h('div', { className: fillClass(meter), style: { width: `${percent(meter)}%` } }))),
         h('div', { className: 'ogl_row-meta' },
-          [meter.status === 'rate-limited' ? t('limitReached') : null, resetText(meter.resetsAt, t)]
+          [statusText(meter, t, false), resetText(meter.resetsAt, t)]
             .filter(Boolean).join(' · ')),
       );
     }
@@ -315,8 +337,7 @@ window.__ModuleLoader__.load({
                 h('div', { className: 'ogl_row-bar' }, h('div', { className: 'ogl_bar' },
                   h('div', { className: fillClass(meter), style: { width: `${percent(meter)}%` } }))),
                 h('div', { className: 'ogl_row-meta' },
-                  [meter.status === 'rate-limited' ? t('limitReached') : (meter.status || 'ok'),
-                    meter.resetsAt ? `${resetText(meter.resetsAt, t)} · ${new Date(meter.resetsAt).toLocaleString()}` : null]
+                  [statusText(meter, t, true), resetDetail(meter.resetsAt, t)]
                     .filter(Boolean).join(' · ')),
               );
             }),
