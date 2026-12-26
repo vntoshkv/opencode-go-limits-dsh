@@ -6,6 +6,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+### Added
+
+- Monthly usage chart in the sidebar panel, modelled on the OpenCode Console Go
+  graph: cumulative percent by UTC day, forecast to renewal at the average pace,
+  100% limit line, renewal date, average percent per day, and plan label.
+- Host route `/plugins/opencode-go-limits/history` builds the series from the
+  Console Usage Export API (`range=90d`) and the public Go model catalog
+  (`go.monthly_usage[plan]`), scoped with `user_id` to the key owner from
+  `/console/api/v2/me` so Go Teams shows only that member's allowance. It anchors
+  the history and forecast to the live monthly percent (correcting whole-UTC-day
+  boundary attribution), caches for 10 minutes, and bypasses the cache on Refresh.
+  The new volatile `plan` setting (`auto` by default) selects a plan only when a
+  single candidate matches the rounded live percent; otherwise it falls back to
+  `go`, and Go Plus / Go Teams can pin the plan in Configure.
+
 ## [2.0.0] - 2026-12-14
 
 ### Fixed

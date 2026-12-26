@@ -16,7 +16,21 @@ A compact line in the composer dock:
 
 ## The panel
 
-The sidebar panel shows one row per window with a bar, status, exact reset time, when the data was last updated, the refresh interval, the endpoint, and the credential name it reads. **Refresh** re-requests immediately.
+The sidebar panel shows a monthly usage chart, one row per window with a bar, status, exact reset time, when the data was last updated, the refresh interval, the endpoint, and the credential name it reads. **Refresh** re-requests both the meters and the chart immediately.
+
+## Monthly chart
+
+The chart mirrors the OpenCode Console's Go usage graph:
+
+- green line — cumulative percentage of the monthly allowance by UTC day;
+- gold line — forecast to the next renewal at the average pace since the period started (`used / elapsed days`);
+- dashed line at 100% — the monthly limit;
+- header — used percent, renewal date, projected percent at current pace;
+- footer — average percent per day and the selected plan.
+
+Data comes from `GET /console/api/v2/usage/export?range=90d&user_id=<owner>` (daily `cost_usd` per model, provider `opencode-go`), `GET /inference/go/v1/models` (`go.monthly_usage[plan]`) and `GET /console/api/v2/me` (the key owner). Filtering the export by the owner keeps a per-member Go Teams meter accurate; other members' rows are not requested. A day's usage is `sum(cost_usd / monthly_usage * 100)`.
+
+In **Configure**, **Plan** defaults to `auto`: a plan is selected only when exactly one plan's export total rounds to the live monthly percent. With several candidates early in the period it stays on `go`, so Go Plus and Go Teams users should pin the plan in Configure. The Host route `/plugins/opencode-go-limits/history` caches the result for 10 minutes.
 
 ## Setup
 
@@ -41,6 +55,7 @@ Response shape, per the [OpenCode docs](https://opencode.ai/docs/console/go/#usa
 
 ## Limitations
 
-- 401 means the key is invalid; 403 means the workspace has no active Go subscription; 409 means no credential was found under the configured name.
+- 401 means the key is invalid; 403 means the workspace has no active Go subscription or the key lacks the `usage:read` scope (needed for the export); 409 means no credential was found under the configured name.
 - The plugin only reads the credential name you configure; it does not scan other plugins' settings or the credentials file.
-- The OpenCode API reports percentages, not dollar amounts, so the meters show percentages only.
+- The chart uses the `opencode-go` provider rows and UTC days; it is daily, not intraday. The forecast is linear at the average pace since the period start, like the Console graph.
+- A renewal can happen mid-day, while export rows cover whole UTC days. Usage from before renewal on that date cannot be split out of the CSV, so the Host anchors the series and the forecast to the live monthly meter: any surplus is removed from the earliest days, and a shortfall from rounding or export lag is added to the latest day. The boundary day is therefore approximate, but the total and pace match the live meter.
