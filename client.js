@@ -21,7 +21,9 @@ window.__ModuleLoader__.load({
     const HISTORY_AUTO_MS = 10 * 60 * 1000;
     const RETRY_MS = 15000;
     const RETRY_MAX_MS = 120000;
-    const CLIENT_TIMEOUT_MS = 20000;
+    // Above the Host's longest upstream budget (20s history export) so a slow
+    // upstream surfaces the Host's JSON error instead of a client abort.
+    const CLIENT_TIMEOUT_MS = 25000;
 
     const SHORT = { rolling: '5h', weekly: '7d', monthly: '30d' };
     const METER_KEYS = ['rolling', 'weekly', 'monthly'];
@@ -510,13 +512,13 @@ window.__ModuleLoader__.load({
       });
 
       return h('div', { className: 'ogl_chart' },
-        h('div', { className: 'ogl_chart-title' }, `${t('usedThisMonth')}: ${fmt(Math.floor(used))}%`),
+        h('div', { className: 'ogl_chart-title' }, `${t('usedThisMonth')}: ${fmt(used)}%`),
         h('div', { className: 'ogl_chart-sub' },
-          `${t('goUsage')} · ${t('renews')} ${renewLabel} · ${t('atCurrentPace')}: ${fmt(Math.floor(projected))}%`),
+          `${t('goUsage')} · ${t('renews')} ${renewLabel} · ${t('atCurrentPace')}: ${fmt(Math.round(projected))}%`),
         h('svg', {
           viewBox: `0 0 ${W} ${H}`,
           role: 'img',
-          'aria-label': `${t('usedThisMonth')} ${fmt(Math.floor(used))}%, ${t('atCurrentPace')} ${fmt(Math.floor(projected))}%`,
+          'aria-label': `${t('usedThisMonth')} ${fmt(used)}%, ${t('atCurrentPace')} ${fmt(Math.round(projected))}%`,
         },
           // Grid and y labels.
           ...ticks.map(value => h('g', { key: `y-${value}` },
@@ -563,7 +565,7 @@ window.__ModuleLoader__.load({
           h('text', {
             x: forecastEnd.x, y: forecastEnd.y - 8, textAnchor: 'end',
             fontSize: 10, fontWeight: 600, fill: '#e0a526',
-          }, `${fmt(Math.floor(projected))} %`),
+          }, `${fmt(Math.round(projected))} %`),
           // X labels.
           ...xTicks.map(tick => h('text', {
             key: `x-${tick.ms}`,
