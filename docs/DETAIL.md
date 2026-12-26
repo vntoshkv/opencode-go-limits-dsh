@@ -16,7 +16,19 @@ A compact line in the composer dock:
 
 ## The panel
 
-The sidebar panel shows one row per window with a bar, status, exact reset time, when the data was last updated, the refresh interval, the endpoint, and the credential name it reads. **Refresh** re-requests immediately.
+The sidebar panel shows a monthly usage chart, one row per window with a bar, status, exact reset time, when the data was last updated, the refresh interval, the endpoint, and the credential name it reads. **Refresh** re-requests both the meters and the chart immediately.
+
+## Monthly chart
+
+The chart mirrors the OpenCode Console's Go usage graph:
+
+- green line — cumulative percentage of the monthly allowance by UTC day;
+- gold line — forecast to the next renewal at the average pace since the period started (`used / elapsed days`);
+- dashed line at 100% — the monthly limit;
+- header — used percent, renewal date, projected percent at current pace;
+- footer — average percent per day and the selected plan.
+
+Data comes from `GET /console/api/v2/usage/export?range=90d` (daily `cost_usd` per model, provider `opencode-go`) and `GET /inference/go/v1/models` (`go.monthly_usage[plan]`). A day's usage is `sum(cost_usd / monthly_usage * 100)`. In **Configure**, **Plan** defaults to `auto` and picks the plan whose cumulative total is closest to the live monthly percent. The Host route `/plugins/opencode-go-limits/history` caches the result for 10 minutes.
 
 ## Setup
 
@@ -41,6 +53,6 @@ Response shape, per the [OpenCode docs](https://opencode.ai/docs/console/go/#usa
 
 ## Limitations
 
-- 401 means the key is invalid; 403 means the workspace has no active Go subscription; 409 means no credential was found under the configured name.
+- 401 means the key is invalid; 403 means the workspace has no active Go subscription or the key lacks the `usage:read` scope (needed for the export); 409 means no credential was found under the configured name.
 - The plugin only reads the credential name you configure; it does not scan other plugins' settings or the credentials file.
-- The OpenCode API reports percentages, not dollar amounts, so the meters show percentages only.
+- The chart uses the `opencode-go` provider rows and UTC days; it is daily, not intraday. The forecast is linear at the average pace since the period start, like the Console graph.
